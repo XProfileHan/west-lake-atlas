@@ -1,0 +1,90 @@
+import { DataTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping } from 'three';
+
+// Periodic gradients let adjacent wave patches share a continuous slope.
+export function waveSlopes() {
+  const size = 256;
+  const heights = new Float32Array(size*size);
+  const pixels = new Uint8Array(size*size*4);
+  let seed = 781;
+  for (let i=0; i<heights.length; i++) {
+    seed = (Math.imul(seed,1664525)+1013904223) >>> 0;
+    heights[i] = seed / 4294967296;
+  }
+  const at = (x,y) => ((y+size)%size)*size + (x+size)%size;
+  const blurred = new Float32Array(heights.length);
+  for (let y=0;y<size;y++) for (let x=0;x<size;x++) {
+    for (let j=-2;j<=2;j++) for (let i=-2;i<=2;i++) {
+      blurred[at(x,y)] += heights[at(x+i,y+j)] * Math.exp(-.48*(i*i+j*j));
+    }
+  }
+  const encode = slope => Math.min(255,Math.max(0,128+slope*97));
+  for (let y=0;y<size;y++) for (let x=0;x<size;x++) {
+    const index=4*at(x,y);
+    pixels[index]=encode(blurred[at(x+1,y)]-blurred[at(x-1,y)]);
+    pixels[index+1]=encode(blurred[at(x,y+1)]-blurred[at(x,y-1)]);
+    pixels[index+2]=encode(blurred[at(x,y)]-3.25);
+    pixels[index+3]=255;
+  }
+  const texture=new DataTexture(pixels,size,size);
+  texture.wrapS=texture.wrapT=RepeatWrapping;
+  texture.generateMipmaps=true;
+  texture.minFilter=LinearMipmapLinearFilter;
+  texture.magFilter=LinearFilter;
+  texture.needsUpdate=true;
+  return texture;
+}
+
+export const lakeShader = `
+  uniform sampler2D waves, reflection, mask;
+  uniform vec2 resolution;
+  uniform float time, dark;
+  uniform vec3 lake;
+
+  vec2 ripple(vec2 p, vec2 heading, float scale, float speed) {
+    mat2 basis = mat2(heading,vec2(-heading.y,heading.x));
+    vec2 uv = (p*basis)*vec2(1.,.39)*scale - vec2(time*speed,0.);
+    vec2 slope = texture2D(waves,uv).rg*2.-1.;
+    return basis*(slope*vec2(1.,.39));
+  }
+
+  vec3 lakeColor(vec2 p) {
+    vec3 eye = normalize(vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2]));
+    float footprint = max(length(dFdx(p)),length(dFdy(p)));
+    float close = 1.-smoothstep(.12,1.25,footprint);
+    vec3 swell = texture2D(waves,p*.0016+vec2(-.002,.001)*time).rgb-.5;
+    vec2 q=p+swell.xy*.38;
+    vec2 slopes = ripple(q,vec2(.60,.80),.012,.005)*.62
+                + ripple(q,vec2(.96,.28),.023,.008)*.50
+                + ripple(q,vec2(.38,.925),.051,.011)*.44
+                + ripple(q,vec2(-.16,.987),.103,.016)*.28;
+    slopes += (1.-close)*ripple(p,vec2(.75,.66),.0028,.0018)*.48;
+    vec3 normal=normalize(vec3(slopes.x*.24,1.,slopes.y*.24));
+    vec3 ray=reflect(-eye,normal);
+    float fresnel=.025+.975*pow(1.-clamp(dot(eye,normal),0.,1.),5.);
+    float horizon=1.-smoothstep(.03,.74,ray.y);
+    vec3 sky=mix(vec3(.29,.53,.73),vec3(.97,.93,.80),horizon);
+    sky*=mix(vec3(1.),vec3(.08,.13,.23),dark);
+    vec3 depth=lake*vec3(.35,.57,.64)*(.91+swell.z*.32);
+    depth*=mix(vec3(1.),vec3(.045,.12,.21),dark);
+    vec3 sea=mix(depth,sky,.10+fresnel*.83);
+    sea+=sky*(.061*slopes.y+.035*slopes.x);
+    vec3 light=normalize(vec3(-.43,.59,-.71));
+    float alignment=max(dot(ray,light),0.);
+    sea+=mix(vec3(1.,.89,.66),vec3(.06,.10,.16),dark)
+         * (pow(alignment,120.)*.045+pow(alignment,1450.)*.53);
+    vec2 screen=gl_FragCoord.xy/resolution;
+    vec2 bend=vec2(dot(slopes,vec2(viewMatrix[0][0],viewMatrix[2][0])),slopes.y);
+    vec4 mirror=texture2D(reflection,screen+bend*vec2(.022,.012)*close);
+    sea=sea*(1.-.76*mirror.a)+mirror.rgb*(.53+fresnel*.35);
+    vec2 offset=p-vec2(638.,168.);
+    vec2 local=vec2(dot(offset,vec2(.62,-.785)),dot(offset,vec2(.785,.62)));
+    float edge=abs(local.y+.32*slopes.y);
+    float span=smoothstep(-120.,-116.,local.x)*(1.-smoothstep(16.,20.,local.x));
+    sea*=1.-.47*(1.-smoothstep(2.,6.,edge))*span;
+    float lampX=local.x+slopes.x*(.42+.14*edge);
+    float lamps=pow(max(0.,cos(lampX*.785398)),16.)*smoothstep(3.,6.,abs(local.x));
+    sea+=dark*vec3(1.,.46,.13)*lamps*exp(-edge*.31)*span*(.56+.46*slopes.y);
+    return max(sea,vec3(.002));
+  }
+`;
+

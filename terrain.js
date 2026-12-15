@@ -69,6 +69,22 @@ function random() {
   return seed / 4294967296;
 }
 
+export function lakeMask() {
+  const canvas=document.createElement('canvas');
+  canvas.width=width*2;
+  canvas.height=height*2;
+  const ctx=canvas.getContext('2d');
+  ctx.scale(2,2);
+  ctx.fillStyle='white';
+  ctx.fill(water);
+  ctx.strokeStyle='black';
+  ctx.lineWidth=7;
+  for(const path of [dikeGeometry.sudi,dikeGeometry.yang,zhaoCauseway]){
+    ctx.stroke(new Path2D(path));
+  }
+  return canvas;
+}
+
 export function paint() {
   seed = 7531;
   const canvas = document.createElement('canvas');
@@ -136,8 +152,8 @@ export function paint() {
     ctx.fillRect(x,y,2+random()*14,.35+random()*.75);
   }
   ctx.restore();
-  const baiConnections = 'M591.8 235.2 L605.6 214.8 M633.4 174.6 L638 168';
-  for(const path of [...Object.values(dikeGeometry),baiConnections,zhaoCauseway]){
+
+  for(const path of [dikeGeometry.sudi,dikeGeometry.yang,zhaoCauseway]){
     ctx.strokeStyle = '#607753';ctx.lineWidth = 7;ctx.stroke(new Path2D(path));
     ctx.strokeStyle = '#dad2a5';ctx.lineWidth = 4;ctx.stroke(new Path2D(path));
   }
@@ -170,6 +186,9 @@ export function paint() {
 
 const mapContext = document.createElement('canvas').getContext('2d');
 export function ground(x,y) {
+  const along = (x-638)*.62-(y-168)*.785;
+  const across = (x-638)*.785+(y-168)*.62;
+  if (along>-125 && along<23 && Math.abs(across)<9) return 0;
   if (mapContext.isPointInPath(water,x,y)) return 0;
   return Math.max(0,relief(x,y)-3);
 }

@@ -2,8 +2,9 @@ import React, { Component, useEffect, useLayoutEffect, useMemo, useRef, useState
 import { createRoot } from 'react-dom/client';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
-import { CanvasTexture, MOUSE, PlaneGeometry, SRGBColorSpace, TOUCH, Vector3 } from 'three';
-import { ChevronRight, CircleHelp, Compass, Layers3, MapPin, Minus, Mountain, Plus, ScanLine, Waves, X } from 'lucide-react';
+import { MOUSE, TOUCH, Vector3 } from 'three';
+import { Landscape, Causeway, seasons } from "./landscape.jsx";
+import { Sun, Moon, ChevronRight, CircleHelp, Compass, Layers3, MapPin, Minus, Mountain, Plus, ScanLine, Waves, X } from 'lucide-react';
 import { groups, places } from './data.js';
 import { ground, height, loadElevation, paint, width } from './terrain.js';
 
@@ -19,24 +20,6 @@ function Marker({ place, selected, onSelect }) {
     aria-pressed={selected} onClick={() => onSelect(place[0])}>
     <span className="pin-dot"/><span>{place[1]}</span>
   </button>;
-}
-
-function Terrain({ image }) {
-  const { mesh, texture } = useMemo(() => {
-    const mesh = new PlaneGeometry(width,height,165,120);
-    mesh.rotateX(-Math.PI/2);
-    mesh.translate(width/2,0,height/2);
-    const position = mesh.getAttribute('position');
-    for (let i=0;i<position.count;i++) {
-      position.setY(i,ground(position.getX(i),position.getZ(i))*verticalScale);
-    }
-    const texture = new CanvasTexture(image);
-    texture.colorSpace = SRGBColorSpace;
-    texture.anisotropy = 8;
-    return {mesh,texture};
-  }, [image]);
-  useEffect(() => () => { mesh.dispose(); texture.dispose(); }, [mesh,texture]);
-  return <mesh geometry={mesh}><meshBasicMaterial map={texture}/></mesh>;
 }
 
 function ProjectMarkers({ markerNodes, markers }) {
@@ -56,7 +39,7 @@ function ProjectMarkers({ markerNodes, markers }) {
   return null;
 }
 
-function CameraControls({ mode, command, heading, scale }) {
+function CameraControls({ mode, command, heading, scale, closeUp }) {
   const { camera, size, invalidate } = useThree();
   const controls = useRef(null);
   const base = Math.min(size.width/520,size.height/510)*.94;
@@ -73,13 +56,22 @@ function CameraControls({ mode, command, heading, scale }) {
 
   useLayoutEffect(() => {
     const orbit = controls.current;
+    if (closeUp) {
+      orbit.target.set(635,1,172);
+      camera.position.set(1220,338,940);
+      camera.zoom = Math.min(size.width/38,size.height/23);
+      camera.updateProjectionMatrix();
+      orbit.update();
+      invalidate();
+      return;
+    }
     orbit.target.set(...center);
     camera.position.set(520, mode === 'top' ? 1000 : 765, mode === 'top' ? 410.01 : 1030);
     camera.zoom = latest.current;
     camera.updateProjectionMatrix();
     orbit.update();
     invalidate();
-  }, [camera,mode,invalidate,size.width,size.height]);
+  }, [camera,mode,closeUp,invalidate,size.width,size.height]);
 
   useEffect(() => {
     if (!command.action) return;
@@ -89,7 +81,7 @@ function CameraControls({ mode, command, heading, scale }) {
       camera.position.set(520,mode === 'top' ? 1000 : 765,mode === 'top' ? 410.01 : 1030);
       camera.zoom = latest.current;
     } else {
-      camera.zoom = Math.max(latest.current*.47,Math.min(latest.current*4,camera.zoom*(command.action === 'in' ? 1.25 : .8)));
+      camera.zoom = Math.max(latest.current*.47,Math.min(latest.current*55,camera.zoom*(command.action === 'in' ? 1.25 : .8)));
     }
     camera.updateProjectionMatrix();
     orbit.update();
@@ -100,7 +92,7 @@ function CameraControls({ mode, command, heading, scale }) {
     onChange={() => heading.current?.style.setProperty('--heading', controls.current.getAzimuthalAngle()+'rad')}
     mouseButtons={{LEFT:mode==='top'?MOUSE.PAN:MOUSE.ROTATE,MIDDLE:MOUSE.DOLLY,RIGHT:MOUSE.PAN}}
     touches={{ONE:mode==='top'?TOUCH.PAN:TOUCH.ROTATE,TWO:TOUCH.DOLLY_PAN}}
-    maxZoom={base*4} maxPolarAngle={Math.PI*.40} minPolarAngle={0} enableDamping={false} screenSpacePanning/>;
+    maxZoom={base*55} maxPolarAngle={Math.PI*.40} minPolarAngle={0} enableDamping={false} screenSpacePanning/>;
 }
 
 class MapBoundary extends Component {
@@ -138,6 +130,9 @@ function FlatMap({ image, markers, selected, onSelect, command }) {
 }
 
 function App({ elevationAvailable }) {
+  const [season,setSeason] = useState(seasons[0]);
+  const [night,setNight] = useState(false);
+  const [closeUp,setCloseUp] = useState(false);
   const [filter,setFilter] = useState('all');
   const [mode,setMode] = useState('perspective');
   const [selected,setSelected] = useState(null);
@@ -154,15 +149,18 @@ function App({ elevationAvailable }) {
   const filtered = places.filter(place=>filter==='all' || place[2]===filter);
   const markers = filtered.filter(place=>filter!=='all'||defaultMarkers.has(place[0])||place[0]===selected);
   const shownMarkers = active && !markers.includes(active) ? [...markers,active] : markers;
-  const choose = id => {setSelected(id);setPanel(true);};
+  const choose = id => {setCloseUp(false);setSelected(id);setPanel(true);};
   useLayoutEffect(() => {
     if (indexList.current) indexList.current.scrollTop = 0;
   }, [filter, selected]);
-  const issue = action => setCommand({action});
-  const switchMode = next => {setCommand({});setMode(next);};
+  const issue = action => {
+    if (action==='reset') setCloseUp(false);
+    setCommand({action});
+  };
+  const switchMode = next => {setCloseUp(false);setCommand({});setMode(next);};
   const fallback = <div ref={node=>{if(node) setFlat(true);}}><FlatMap {...{image,selected,command}} markers={shownMarkers} onSelect={choose}/></div>;
 
-  return <main className="shell">
+  return <main className="shell" data-night={night} data-season={season.name}>
     <header className="masthead">
       <div className="brand-icon"><Mountain size={22} strokeWidth={1.5}/></div>
       <div className="brand">西湖图志 <span>WEST LAKE ATLAS</span></div>
@@ -177,14 +175,15 @@ function App({ elevationAvailable }) {
     <div className="workspace">
       <section className="map" aria-label="西湖交互地图">
         <MapBoundary fallback={fallback}>
-          <Canvas orthographic frameloop="demand" dpr={[1,1.75]} camera={{near:.1,far:3500,position:[520,765,1030]}}>
-            <color attach="background" args={['#c4c7a8']}/>
-            <Terrain image={image}/>
-            <CameraControls {...{mode,command,heading,scale}}/>
+          <Canvas orthographic frameloop="always" dpr={[1,1.75]} camera={{near:.1,far:3500,position:[520,765,1030]}}>
+            <color attach="background" args={[night?'#162739':'#c4c7a8']}/>
+            <Landscape {...{image,season,night}}/>
+            <Causeway {...{season,night}}/>
+            <CameraControls {...{mode,command,heading,scale,closeUp}}/>
             <ProjectMarkers markerNodes={markerNodes} markers={shownMarkers}/>
           </Canvas>
         </MapBoundary>
-        {!flat && <div className="marker-layer">
+        {!flat && !closeUp && <div className="marker-layer">
           {shownMarkers.map(place=><div key={place[0]} ref={node=>{
             if (node) markerNodes.current.set(place[0],node);
             else markerNodes.current.delete(place[0]);
@@ -195,10 +194,24 @@ function App({ elevationAvailable }) {
           </div>)}
         </div>}
 
-        <div className="map-heading"><span className="location"><MapPin size={14}/> 浙江 · 杭州</span><h1>西湖地形图</h1><p>三面云山一面城</p></div>
+        <div className="map-heading"><span className="location"><MapPin size={14}/> 浙江 · 杭州</span><h1>{closeUp?'断桥':'西湖地形图'}</h1><p>{closeUp?'白堤东端 · 示意模型':'三面云山一面城'}</p></div>
         <div className="view-switch" aria-label="地图视角">
           <button type="button" aria-pressed={mode==='top'} onClick={()=>switchMode('top')}><Layers3 size={15}/>俯视</button>
           <button type="button" aria-pressed={mode==='perspective'} disabled={flat} onClick={()=>switchMode('perspective')}><Mountain size={15}/>斜视</button>
+        </div>
+        <div className="environment">
+          <div role="group" aria-label="季节">{seasons.map(item=>
+            <button key={item.name} aria-pressed={season===item} onClick={()=>setSeason(item)}>{item.name}</button>)}</div>
+          <div role="group" aria-label="时间">
+            <button aria-pressed={!night} onClick={()=>setNight(false)}><Sun size={15}/>白天</button>
+            <button aria-pressed={night} onClick={()=>setNight(true)}><Moon size={15}/>夜晚</button>
+          </div>
+          {!flat && <button className="inspect" onClick={()=>{
+            setCommand({});
+            setMode('perspective');
+            setPanel(false);
+            setCloseUp(value=>!value);
+          }}>{closeUp?'返回全湖':'近看断桥'}</button>}
         </div>
         <div className="map-tools">
           <button ref={heading} className="north" type="button" aria-label="重置地图方向" title="重置地图方向" onClick={()=>issue('reset')}><span>北</span><Compass size={24}/></button>
