@@ -1,0 +1,175 @@
+import { suBridges, zhaoCauseway } from './data.js';
+import { dikeGeometry, lakeGeometry, streetGeometry } from './map-geometry.js';
+
+export const width = 1100;
+export const height = 800;
+const water = new Path2D(lakeGeometry);
+const streets = new Path2D(streetGeometry);
+let elevations;
+
+export async function loadElevation() {
+  const mosaic = document.createElement('canvas');
+  mosaic.width = mosaic.height = 512;
+  const context = mosaic.getContext('2d');
+  await Promise.all([1686, 1687].flatMap(y => [3414, 3415].map(async x => {
+    const tile = new Image();
+    tile.src = import.meta.env.BASE_URL + 'terrain/' + x + '-' + y + '.png';
+    await tile.decode();
+    context.drawImage(tile,(x-3414)*256,(y-1686)*256);
+  })));
+  const { data } = context.getImageData(0,0,512,512);
+  const values = new Float32Array(width*height);
+  for (let y=0;y<height;y++) {
+    const latitude = (30.27163-y*.000064)*Math.PI/180;
+    const tileY = ((1-Math.asinh(Math.tan(latitude))/Math.PI)*2048-1686)*256;
+    for (let x=0;x<width;x++) {
+      const longitude = 120.0953+x*.00008108;
+      const tileX = ((longitude+180)/360*4096-3414)*256;
+      const left = Math.floor(tileX), top = Math.floor(tileY);
+      const read = (dx,dy) => {
+        const index = ((top+dy)*512+left+dx)*4;
+        return data[index]*256+data[index+1]+data[index+2]/256-32768;
+      };
+      const dx = tileX-left, dy = tileY-top;
+      const upper = read(0,0)*(1-dx)+read(1,0)*dx;
+      const lower = read(0,1)*(1-dx)+read(1,1)*dx;
+      values[y*width+x] = Math.max(0, upper*(1-dy)+lower*dy-8);
+    }
+  }
+  elevations = values;
+}
+
+const hills = [
+  [132,168,102,83,96],[102,342,98,170,130],[205,351,126,106,78],
+  [153,549,138,146,125],[231,668,180,115,140],[406,742,158,87,95],
+  [575,781,160,82,98],[415,112,150,39,43],[606,139,114,32,48],
+  [305,507,74,117,44],[743,707,94,61,33],[474,234,46,15,15],
+];
+
+function relief(x, y) {
+  if (elevations) {
+    const col = Math.min(width-1, Math.max(0,Math.round(x)));
+    const row = Math.min(height-1, Math.max(0,Math.round(y)));
+    return elevations[row*width+col];
+  }
+  let elevation = 0;
+  for (const [cx,cy,rx,ry,peak] of hills) {
+    const dx = (x-cx)/rx;
+    const dy = (y-cy)/ry;
+    elevation += peak * Math.exp(-3*(dx*dx + dy*dy));
+  }
+  const detail = Math.sin(x*.039+y*.035)*Math.sin(y*.049-x*.027)*.12
+    + Math.sin(x*.088+y*.047)*Math.cos(y*.075)*.055;
+  return elevation * (1+detail);
+}
+
+let seed = 7531;
+function random() {
+  seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+  return seed / 4294967296;
+}
+
+export function paint() {
+  seed = 7531;
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  const pixels = ctx.createImageData(width,height);
+  for (let y=0; y<height; y++) {
+    for (let x=0; x<width; x++) {
+      const elevation = relief(x,y);
+      const shade = relief(x+3,y+3) - relief(x-3,y-3);
+      const green = Math.min(1,elevation/140);
+      const line = elevation > 12 && elevation % 12 < .7 ? -10 : 0;
+      const grain = (random()-.5)*9 + Math.sin(x*.22+y*.52)*1.8;
+      const i = (y*width+x)*4;
+      pixels.data[i] = 223-green*104+shade*3.1+line+grain;
+      pixels.data[i+1] = 225-green*67+shade*2.8+line+grain;
+      pixels.data[i+2] = 201-green*97+shade*2.5+line+grain;
+      pixels.data[i+3] = 255;
+    }
+  }
+  ctx.putImageData(pixels,0,0);
+
+  // Small blocks and street lines give the eastern bank a different texture.
+  ctx.save();
+  ctx.translate(830, -85);
+  ctx.rotate(.13);
+  ctx.fillStyle = '#d9d8c2';
+  ctx.fillRect(0,0,400,950);
+  for(let row=0;row<43;row++) {
+    for(let col=-4;col<22;col++) {
+      const x = col*22 + (row>24? 21:0);
+      const y = row*22;
+      if (x < -12 && random() > .19) continue;
+      ctx.fillStyle = ['#c6c5ad','#d1cdb9','#bfc2a8','#ded9c5'][Math.floor(random()*4)];
+      ctx.fillRect(x+2,y+3,10+random()*8,8+random()*9);
+    }
+  }
+  ctx.strokeStyle = '#eeead6';
+  for(let i=0;i<16;i++){
+    ctx.lineWidth = i%4===0? 5:1.8;
+    ctx.beginPath();ctx.moveTo(i*32,0);ctx.lineTo(i*32+5,930);ctx.stroke();
+  }
+  for(let i=0;i<29;i++){
+    ctx.lineWidth = i%4===0? 5:1.8;
+    ctx.beginPath();ctx.moveTo(0,i*34);ctx.lineTo(400,i*34+6);ctx.stroke();
+  }
+  ctx.restore();
+
+  ctx.strokeStyle='#acae90';ctx.lineWidth=3.4;ctx.stroke(streets);
+  ctx.strokeStyle='#ece6ca';ctx.lineWidth=1.8;ctx.stroke(streets);
+
+  ctx.lineJoin = 'round';
+  const lake = ctx.createLinearGradient(350,185,700,620);
+  lake.addColorStop(0,'#699e92');
+  lake.addColorStop(.48,'#407e79');
+  lake.addColorStop(1,'#58958e');
+  ctx.fillStyle = lake;
+  ctx.fill(water);
+  ctx.save();
+  ctx.clip(water);
+  for(let i=0;i<3600;i++){
+    const x=270+random()*520, y=190+random()*440;
+    ctx.fillStyle = i%3 ? 'rgba(218,239,221,.10)' : 'rgba(26,81,78,.09)';
+    ctx.fillRect(x,y,2+random()*14,.35+random()*.75);
+  }
+  ctx.restore();
+  const baiConnections = 'M591.8 235.2 L605.6 214.8 M633.4 174.6 L638 168';
+  for(const path of [...Object.values(dikeGeometry),baiConnections,zhaoCauseway]){
+    ctx.strokeStyle = '#607753';ctx.lineWidth = 7;ctx.stroke(new Path2D(path));
+    ctx.strokeStyle = '#dad2a5';ctx.lineWidth = 4;ctx.stroke(new Path2D(path));
+  }
+  for (const [, , , x, y] of suBridges) {
+    ctx.save();
+    ctx.translate(x,y);
+    ctx.rotate(-.25);
+    ctx.fillStyle='#e9e0c3';
+    ctx.fillRect(-5,-1.5,10,3);
+    ctx.restore();
+  }
+
+  ctx.font = '14px serif';
+  ctx.fillStyle = '#426149';
+  ctx.textAlign='center';
+  ctx.fillText('宝 石 山',560,137);
+  ctx.fillText('北 高 峰',167,245);
+  ctx.fillText('南 高 峰',228,657);
+  ctx.fillText('南 屏 山',493,711);
+  ctx.fillStyle='#6c735c';
+  ctx.font='20px serif';
+  ctx.fillText('杭 州 城 区',830,378);
+  ctx.font='37px serif';
+  ctx.fillStyle='#d5e9d5';
+  ctx.fillText('西　湖',615,427);
+  ctx.font='10px system-ui';
+  ctx.fillText('W E S T   L A K E',620,448);
+  return canvas;
+}
+
+const mapContext = document.createElement('canvas').getContext('2d');
+export function ground(x,y) {
+  if (mapContext.isPointInPath(water,x,y)) return 0;
+  return Math.max(0,relief(x,y)-3);
+}
