@@ -1,3 +1,5 @@
+import { spans } from './bridges.js';
+import shoreRim from './shoreline.json';
 import { suBridges, zhaoCauseway } from './data.js';
 import { dikeGeometry, lakeGeometry, streetGeometry } from './map-geometry.js';
 
@@ -82,6 +84,49 @@ export function lakeMask() {
   for(const path of [dikeGeometry.sudi,dikeGeometry.yang,zhaoCauseway]){
     ctx.stroke(new Path2D(path));
   }
+  // The 3D embankment replaces the wider cartographic stroke in this strip.
+  ctx.lineWidth=8;
+  ctx.strokeStyle='white';
+  ctx.stroke(new Path2D(dikeGeometry.sudi));
+  // Open the water channel under each arch, including the OSM bridge gaps.
+  ctx.fillStyle='white';
+  for(const span of spans){
+    ctx.save();
+    ctx.translate(span.x,span.z);
+    ctx.rotate(-span.yaw);
+    ctx.fillRect(-span.length*.26,-4.2,span.length*.52,8.4);
+    ctx.restore();
+  }
+  // Pack coverage and signed shore distance together. The two scans run
+  // once, so all camera angles and seasons share the same depth field.
+  const w=canvas.width, h=canvas.height;
+  const image=ctx.getImageData(0,0,w,h);
+  const pixels=image.data;
+  const distances=new Float32Array(w*h).fill(48);
+  for(let y=1;y<h-1;y++){
+    for(let x=1;x<w-1;x++){
+      const i=y*w+x;
+      const wet=pixels[i*4]>=128;
+      if(wet!==(pixels[(i-1)*4]>=128) || wet!==(pixels[(i-w)*4]>=128)){
+        distances[i]=0;
+      }
+      distances[i]=Math.min(distances[i],distances[i-1]+1,distances[i-w]+1,
+        distances[i-w-1]+Math.SQRT2,distances[i-w+1]+Math.SQRT2);
+    }
+  }
+  for(let y=h-2;y>0;y--){
+    for(let x=w-2;x>0;x--){
+      const i=y*w+x;
+      distances[i]=Math.min(distances[i],distances[i+1]+1,distances[i+w]+1,
+        distances[i+w+1]+Math.SQRT2,distances[i+w-1]+Math.SQRT2);
+    }
+  }
+  for(let i=0;i<distances.length;i++){
+    const sign=pixels[4*i]>=128?1:-1;
+    pixels[4*i+1]=128+sign*(distances[i]*2.5+1);
+    pixels[4*i+3]=255;
+  }
+  ctx.putImageData(image,0,0);
   return canvas;
 }
 
@@ -184,11 +229,42 @@ export function paint() {
   return canvas;
 }
 
-const mapContext = document.createElement('canvas').getContext('2d');
+// Reserve a flat shelf wider than the terrain grid diagonal. No triangle
+// intersecting the water should pick up a mountain vertex.
+function shoreWeights() {
+  const canvas=document.createElement('canvas');
+  canvas.width=width;
+  canvas.height=height;
+  const ctx=canvas.getContext('2d');
+  const rim=new Path2D();
+  for(const [x,y] of shoreRim) rim.lineTo(x,y);
+  rim.closePath();
+  ctx.lineJoin='round';
+  ctx.fillStyle='white';
+  ctx.fillRect(0,0,width,height);
+  for(let radius=24;radius>=6;radius--){
+    const t=(radius-6)/18;
+    const shade=Math.round(255*t*t*(3-2*t));
+    ctx.strokeStyle='rgb('+shade+','+shade+','+shade+')';
+    ctx.lineWidth=radius*2;
+    ctx.stroke(rim);
+  }
+  ctx.fillStyle='black';
+  ctx.lineWidth=12;
+  ctx.stroke(water);
+  ctx.fill(water);
+  return ctx.getImageData(0,0,width,height).data;
+}
+const shelf=shoreWeights();
 export function ground(x,y) {
+  if (x>425 && x<562 && y>264 && y<646) {
+    const center=y<475 ? 445+(y-299)*.24 : y<542 ? 487+(y-472)*.27 : 506+(y-542)*.45;
+    if(Math.abs(x-center)<9) return 0;
+  }
   const along = (x-638)*.62-(y-168)*.785;
   const across = (x-638)*.785+(y-168)*.62;
   if (along>-125 && along<23 && Math.abs(across)<9) return 0;
-  if (mapContext.isPointInPath(water,x,y)) return 0;
-  return Math.max(0,relief(x,y)-3);
+  const col=Math.min(width-1,Math.max(0,Math.floor(x)));
+  const row=Math.min(height-1,Math.max(0,Math.floor(y)));
+  return Math.max(0,relief(x,y)-3)*shelf[(row*width+col)*4]/255;
 }

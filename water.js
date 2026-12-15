@@ -47,7 +47,24 @@ export const lakeShader = `
     return basis*(slope*vec2(1.,.39));
   }
 
-  vec3 lakeColor(vec2 p) {
+
+  // The blue channel holds smooth periodic noise, independent of wave slopes.
+  float noiseAt(vec2 uv) {
+    return texture2D(waves,uv).b;
+  }
+
+  vec3 bankColor(vec2 p, float shore, vec3 land, float grain) {
+    float sand=noiseAt(p*.035);
+    float stones=smoothstep(.48,.74,grain);
+    float plants=smoothstep(.50,.72,sand*.68+noiseAt(p*vec2(.13,.045))*.32);
+    vec3 soil=mix(vec3(.16,.115,.074),vec3(.52,.45,.315),sand);
+    soil=mix(soil,vec3(.39,.37,.33)*(.32+grain),stones);
+    soil=mix(soil,forest*vec3(.47,.64,.32),plants);
+    soil*=.58+.42*smoothstep(.0,1.35,-shore);
+    return mix(land,soil,1.-smoothstep(.18,1.65+1.35*sand,-shore));
+  }
+
+  vec3 lakeColor(vec2 p, float shore) {
     vec3 eye = normalize(vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2]));
     float footprint = max(length(dFdx(p)),length(dFdy(p)));
     float close = 1.-smoothstep(.12,1.25,footprint);
@@ -58,20 +75,40 @@ export const lakeShader = `
                 + ripple(q,vec2(.38,.925),.051,.011)*.44
                 + ripple(q,vec2(-.16,.987),.103,.016)*.28;
     slopes += (1.-close)*ripple(p,vec2(.75,.66),.0028,.0018)*.48;
+    // Broad gust fronts modulate fine capillary ripples independently.
+    float gust=noiseAt(p*.00071-vec2(.0012,.00065)*time);
+    slopes+=ripple(q,vec2(.81,.586),.185,.022)*(.10+.28*gust)*close;
+    slopes*=(.69+.58*gust)*mix(.42,1.,smoothstep(0.,4.,shore));
     vec3 normal=normalize(vec3(slopes.x*.24,1.,slopes.y*.24));
     vec3 ray=reflect(-eye,normal);
     float fresnel=.025+.975*pow(1.-clamp(dot(eye,normal),0.,1.),5.);
     float horizon=1.-smoothstep(.03,.74,ray.y);
     vec3 sky=mix(vec3(.29,.53,.73),vec3(.97,.93,.80),horizon);
+    vec2 cloudUV=p*.000037+ray.xz*.039/max(.24,ray.y)+vec2(.00038,-.00013)*time;
+    float clouds=smoothstep(.34,.72,noiseAt(cloudUV)*.63+
+      noiseAt(cloudUV*2.31)*.26+noiseAt(cloudUV*5.3)*.11);
+    sky=mix(sky,vec3(.95,.95,.91),clouds*.68);
     sky*=mix(vec3(1.),vec3(.08,.13,.23),dark);
     vec3 depth=lake*vec3(.35,.57,.64)*(.91+swell.z*.32);
     depth*=mix(vec3(1.),vec3(.045,.12,.21),dark);
-    vec3 sea=mix(depth,sky,.10+fresnel*.83);
+    // Approximate bathymetry from shore distance. Attenuate bottom light
+    // by its path length through the water, including the refracted view.
+    float meters=.05+3.6*(1.-exp(-max(shore,0.)*.105))*(.94+.19*swell.z);
+    float incidence=clamp(dot(eye,normal),0.,1.);
+    float underwaterCos=sqrt(1.-.5625*(1.-incidence*incidence));
+    vec2 bedUV=p+slopes*.11*meters;
+    float silt=noiseAt(bedUV*.024);
+    float pebbles=noiseAt(bedUV*.117);
+    vec3 bed=mix(vec3(.18,.19,.11),vec3(.54,.49,.29),silt)*(.66+.56*pebbles);
+    bed=mix(bed,vec3(.061,.125,.065),smoothstep(.60,.83,silt));
+    bed*=mix(vec3(1.),vec3(.05,.092,.18),dark);
+    vec3 transmission=exp(-vec3(1.7,1.09,1.29)*meters/underwaterCos);
+    vec3 sea=mix(mix(depth,bed,transmission),sky,.085+fresnel*.89);
     sea+=sky*(.061*slopes.y+.035*slopes.x);
-    vec3 light=normalize(vec3(-.43,.59,-.71));
+    vec3 light=normalize(mix(vec3(-.43,.59,-.71),vec3(-.53,.51,-.67),dark));
     float alignment=max(dot(ray,light),0.);
-    sea+=mix(vec3(1.,.89,.66),vec3(.06,.10,.16),dark)
-         * (pow(alignment,120.)*.045+pow(alignment,1450.)*.53);
+    sea+=mix(vec3(1.,.78,.43),vec3(.13,.21,.32),dark)
+         * (1.-.66*clouds)*(pow(alignment,120.)*.055+pow(alignment,1700.)*.86);
     vec2 screen=gl_FragCoord.xy/resolution;
     vec2 bend=vec2(dot(slopes,vec2(viewMatrix[0][0],viewMatrix[2][0])),slopes.y);
     vec4 mirror=texture2D(reflection,screen+bend*vec2(.022,.012)*close);
@@ -87,4 +124,5 @@ export const lakeShader = `
     return max(sea,vec3(.002));
   }
 `;
+
 

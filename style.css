@@ -131,3 +131,4 @@ h1{font-family:"Songti SC",SimSun,serif;font-size:clamp(25px,3vw,37px);letter-sp
 }
 @media(max-height:540px){.environment{top:12px;left:12px;right:auto}.map-heading{display:none}.map-tools{right:12px;bottom:42px}.view-switch{top:12px;right:12px}}
 @media(max-width:470px){.map-legend{display:none}.map-credit{right:12px;bottom:9px}.map-heading p{letter-spacing:0}}
+.environment select{background:#f8f6ed;color:#234d40;border:1px solid #c3d1bf;border-radius:8px;font:inherit;font-size:13px;padding:8px 10px;cursor:pointer}

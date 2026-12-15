@@ -1,3 +1,4 @@
+import { spans } from './bridges.js';
 import React, { Component, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
@@ -56,8 +57,27 @@ function CameraControls({ mode, command, heading, scale, closeUp }) {
 
   useLayoutEffect(() => {
     const orbit = controls.current;
+    if (closeUp?.id) {
+      const {x,z,yaw}=closeUp;
+      orbit.target.set(x,1,z);
+      camera.position.set(x+850*Math.sin(yaw+.17),355,z+850*Math.cos(yaw+.17));
+      camera.zoom=Math.min(size.width/32,size.height/23);
+      camera.updateProjectionMatrix();
+      orbit.update();
+      invalidate();
+      return;
+    }
+    if (closeUp==='mountain') {
+      orbit.target.set(537,13,145);
+      camera.position.set(630,734,946);
+      camera.zoom=Math.max(size.height/178,Math.min(size.width/161,size.height/139));
+      camera.updateProjectionMatrix();
+      orbit.update();
+      invalidate();
+      return;
+    }
     if (closeUp) {
-      orbit.target.set(635,1,172);
+      orbit.target.set(638,1.35,168);
       camera.position.set(1220,338,940);
       camera.zoom = Math.min(size.width/38,size.height/23);
       camera.updateProjectionMatrix();
@@ -149,7 +169,18 @@ function App({ elevationAvailable }) {
   const filtered = places.filter(place=>filter==='all' || place[2]===filter);
   const markers = filtered.filter(place=>filter!=='all'||defaultMarkers.has(place[0])||place[0]===selected);
   const shownMarkers = active && !markers.includes(active) ? [...markers,active] : markers;
-  const choose = id => {setCloseUp(false);setSelected(id);setPanel(true);};
+  const inspect = view => {
+    setCommand({});
+    setMode('perspective');
+    setPanel(false);
+    setCloseUp(view);
+  };
+  const choose = id => {
+    const span=spans.find(item=>item.id===id);
+    if(span && !flat) inspect(span);
+    else {setCloseUp(false);setPanel(true);}
+    setSelected(id);
+  };
   useLayoutEffect(() => {
     if (indexList.current) indexList.current.scrollTop = 0;
   }, [filter, selected]);
@@ -194,7 +225,7 @@ function App({ elevationAvailable }) {
           </div>)}
         </div>}
 
-        <div className="map-heading"><span className="location"><MapPin size={14}/> 浙江 · 杭州</span><h1>{closeUp?'断桥':'西湖地形图'}</h1><p>{closeUp?'白堤东端 · 示意模型':'三面云山一面城'}</p></div>
+        <div className="map-heading"><span className="location"><MapPin size={14}/> 浙江 · 杭州</span><h1>{closeUp?.name || (closeUp==='mountain'?'宝石山':closeUp?'断桥':'西湖地形图')}</h1><p>{closeUp?.id?'苏堤六桥 · 示意模型':closeUp==='mountain'?'西湖北岸':closeUp?'白堤东端':'三面云山一面城'}</p></div>
         <div className="view-switch" aria-label="地图视角">
           <button type="button" aria-pressed={mode==='top'} onClick={()=>switchMode('top')}><Layers3 size={15}/>俯视</button>
           <button type="button" aria-pressed={mode==='perspective'} disabled={flat} onClick={()=>switchMode('perspective')}><Mountain size={15}/>斜视</button>
@@ -206,12 +237,17 @@ function App({ elevationAvailable }) {
             <button aria-pressed={!night} onClick={()=>setNight(false)}><Sun size={15}/>白天</button>
             <button aria-pressed={night} onClick={()=>setNight(true)}><Moon size={15}/>夜晚</button>
           </div>
-          {!flat && <button className="inspect" onClick={()=>{
-            setCommand({});
-            setMode('perspective');
-            setPanel(false);
-            setCloseUp(value=>!value);
-          }}>{closeUp?'返回全湖':'近看断桥'}</button>}
+          {!flat && <button className="inspect" onClick={()=>inspect(closeUp?false:'bridge')}>
+            {closeUp?'返回全湖':'近看断桥'}
+          </button>}
+          {!flat && !closeUp && <>
+            <button className="inspect" onClick={()=>choose(spans[0].id)}>苏堤六桥</button>
+            <button className="inspect" onClick={()=>inspect('mountain')}>近看宝石山</button>
+          </>}
+          {closeUp?.id && <select aria-label="选择苏堤桥梁" value={closeUp.id}
+            onChange={event=>choose(event.target.value)}>
+            {spans.map(span=><option key={span.id} value={span.id}>{span.name}</option>)}
+          </select>}
         </div>
         <div className="map-tools">
           <button ref={heading} className="north" type="button" aria-label="重置地图方向" title="重置地图方向" onClick={()=>issue('reset')}><span>北</span><Compass size={24}/></button>
@@ -262,6 +298,7 @@ function App({ elevationAvailable }) {
 const root = createRoot(document.getElementById('app'));
 const render = elevationAvailable => root.render(<App elevationAvailable={elevationAvailable}/>);
 loadElevation().then(() => render(true), () => render(false));
+
 
 
 
