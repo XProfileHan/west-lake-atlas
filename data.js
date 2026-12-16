@@ -34,5 +34,3 @@ export const places = [
   ...suBridges,
 ];
 
-export const zhaoCauseway = 'M329 319 Q346 329 361 341 Q369 350 380 353';
-

@@ -1,3 +1,4 @@
+import { Roads, gradeRoads } from './Roads.jsx';
 import { useGLTF } from '@react-three/drei';
 import { embankments, spans, stonework } from './bridges.js';
 import { mountainHeight, mountainShader, Rocks } from './Mountains.jsx';
@@ -29,6 +30,7 @@ export function Landscape({image, season, night}) {
     for(let i=0;i<vertices.count;i++){
       vertices.setY(i,mountainHeight(vertices.getX(i),vertices.getZ(i)));
     }
+    gradeRoads(surface);
     surface.computeVertexNormals();
     return surface;
   },[]);
@@ -83,6 +85,7 @@ export function Landscape({image, season, night}) {
     }
   });
   return <group ref={surfaceRef}>
+    <Roads terrain={geometry} night={night} snow={season.name==='冬'}/>
     <Rocks snow={season.name==='冬'}/>
     <mesh geometry={geometry}>
     <shaderMaterial ref={material} uniforms={uniforms} vertexShader={`
@@ -115,7 +118,10 @@ export function Landscape({image, season, night}) {
         land=mix(land,bankColor(world.xz,shore,land,grain),1.-smoothstep(.1,1.3,shore));
         land*=mix(vec3(1.),vec3(.073,.124,.23),dark);
         vec3 sea=lakeColor(world.xz,shore);
-        gl_FragColor=vec4(mix(land,sea,water),1.);
+        vec2 margin=min(coord,1.-coord);
+        float fade=smoothstep(0.,.095,min(margin.x,margin.y));
+        vec3 backdrop=mix(vec3(.552,.571,.392),vec3(.008,.020,.041),dark);
+        gl_FragColor=vec4(mix(backdrop,mix(land,sea,water),fade),1.);
         #include <colorspace_fragment>
       }`}/>
     </mesh>
@@ -231,7 +237,9 @@ function baiCauseway(season,night){
   const masonry=[],trunks=[],leaves=[],lights=[];
   const snowy=season.name==='冬';
   const stone=snowy?'#ecf1f2':'#ccc2ad';
-  for(const [start,end] of [[-118,-13],[13,18]]){
+  // The eastern approach slopes down to the mapped Beishan Street junction.
+  masonry.push([14.1,.956,0,2.32,.14,4.94,stone,-.282]);
+  for(const [start,end] of [[-118,-13]]){
     const length=end-start;
     masonry.push([(start+end)/2,.11,0,length,2.1,5.4,'#827d6f']);
     masonry.push([(start+end)/2,1.16,0,length,.14,5.3,snowy?'#f0f5fa':'#829955']);
@@ -242,7 +250,7 @@ function baiCauseway(season,night){
     for(let x=start;x<end;x++) masonry.push([x+.5,1.22,0,.986,.13,3.1,stone]);
   }
   for(const side of [-1,1]){
-    for(let x=-112;x<=16;x+=8){
+    for(let x=-112;x<=-16;x+=8){
       const z=side*2.06;
       if(Math.abs(x)<13) continue;
       const y=1.26;

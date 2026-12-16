@@ -66,6 +66,7 @@ export const lakeShader = `
 
   vec3 lakeColor(vec2 p, float shore) {
     vec3 eye = normalize(vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2]));
+    if(!isOrthographic) eye=normalize(cameraPosition-vec3(p.x,0.,p.y));
     float footprint = max(length(dFdx(p)),length(dFdy(p)));
     float close = 1.-smoothstep(.12,1.25,footprint);
     vec3 swell = texture2D(waves,p*.0016+vec2(-.002,.001)*time).rgb-.5;

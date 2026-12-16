@@ -1,12 +1,13 @@
+import roads from './roads.json';
 import { spans } from './bridges.js';
 import shoreRim from './shoreline.json';
-import { suBridges, zhaoCauseway } from './data.js';
-import { dikeGeometry, lakeGeometry, streetGeometry } from './map-geometry.js';
+import { suBridges } from './data.js';
+import { dikeGeometry, lakeGeometry } from './map-geometry.js';
 
 export const width = 1100;
 export const height = 800;
 const water = new Path2D(lakeGeometry);
-const streets = new Path2D(streetGeometry);
+
 let elevations;
 
 export async function loadElevation() {
@@ -81,8 +82,13 @@ export function lakeMask() {
   ctx.fill(water);
   ctx.strokeStyle='black';
   ctx.lineWidth=7;
-  for(const path of [dikeGeometry.sudi,dikeGeometry.yang,zhaoCauseway]){
-    ctx.stroke(new Path2D(path));
+  // Real road decks cover their own banks. Preserve water under mapped bridges.
+  for(const [kind,name,bridge,line] of roads){
+    if(bridge || (name!=='杨公堤' && name!=='赵公堤路')) continue;
+    ctx.lineWidth=kind==='yang'?1.5:1;
+    ctx.beginPath();
+    for(const [x,z] of line) ctx.lineTo(x,z);
+    ctx.stroke();
   }
   // The 3D embankment replaces the wider cartographic stroke in this strip.
   ctx.lineWidth=8;
@@ -130,7 +136,7 @@ export function lakeMask() {
   return canvas;
 }
 
-export function paint() {
+export function paint(flat=false) {
   seed = 7531;
   const canvas = document.createElement('canvas');
   canvas.width = width;
@@ -153,35 +159,6 @@ export function paint() {
   }
   ctx.putImageData(pixels,0,0);
 
-  // Small blocks and street lines give the eastern bank a different texture.
-  ctx.save();
-  ctx.translate(830, -85);
-  ctx.rotate(.13);
-  ctx.fillStyle = '#d9d8c2';
-  ctx.fillRect(0,0,400,950);
-  for(let row=0;row<43;row++) {
-    for(let col=-4;col<22;col++) {
-      const x = col*22 + (row>24? 21:0);
-      const y = row*22;
-      if (x < -12 && random() > .19) continue;
-      ctx.fillStyle = ['#c6c5ad','#d1cdb9','#bfc2a8','#ded9c5'][Math.floor(random()*4)];
-      ctx.fillRect(x+2,y+3,10+random()*8,8+random()*9);
-    }
-  }
-  ctx.strokeStyle = '#eeead6';
-  for(let i=0;i<16;i++){
-    ctx.lineWidth = i%4===0? 5:1.8;
-    ctx.beginPath();ctx.moveTo(i*32,0);ctx.lineTo(i*32+5,930);ctx.stroke();
-  }
-  for(let i=0;i<29;i++){
-    ctx.lineWidth = i%4===0? 5:1.8;
-    ctx.beginPath();ctx.moveTo(0,i*34);ctx.lineTo(400,i*34+6);ctx.stroke();
-  }
-  ctx.restore();
-
-  ctx.strokeStyle='#acae90';ctx.lineWidth=3.4;ctx.stroke(streets);
-  ctx.strokeStyle='#ece6ca';ctx.lineWidth=1.8;ctx.stroke(streets);
-
   ctx.lineJoin = 'round';
   const lake = ctx.createLinearGradient(350,185,700,620);
   lake.addColorStop(0,'#699e92');
@@ -198,17 +175,26 @@ export function paint() {
   }
   ctx.restore();
 
-  for(const path of [dikeGeometry.sudi,dikeGeometry.yang,zhaoCauseway]){
-    ctx.strokeStyle = '#607753';ctx.lineWidth = 7;ctx.stroke(new Path2D(path));
-    ctx.strokeStyle = '#dad2a5';ctx.lineWidth = 4;ctx.stroke(new Path2D(path));
-  }
-  for (const [, , , x, y] of suBridges) {
-    ctx.save();
-    ctx.translate(x,y);
-    ctx.rotate(-.25);
-    ctx.fillStyle='#e9e0c3';
-    ctx.fillRect(-5,-1.5,10,3);
-    ctx.restore();
+  if(flat){
+    for(const [kind,,,line] of roads){
+      ctx.beginPath();
+      for(const [x,z] of line) ctx.lineTo(x,z);
+      ctx.lineWidth=['main','arterial','split','yang'].includes(kind)?1.8:.55;
+      ctx.strokeStyle='#878578';
+      ctx.stroke();
+    }
+    for(const path of [dikeGeometry.sudi]){
+      ctx.strokeStyle = '#607753';ctx.lineWidth = 7;ctx.stroke(new Path2D(path));
+      ctx.strokeStyle = '#dad2a5';ctx.lineWidth = 4;ctx.stroke(new Path2D(path));
+    }
+    for (const [, , , x, y] of suBridges) {
+      ctx.save();
+      ctx.translate(x,y);
+      ctx.rotate(-.25);
+      ctx.fillStyle='#e9e0c3';
+      ctx.fillRect(-5,-1.5,10,3);
+      ctx.restore();
+    }
   }
 
   ctx.font = '14px serif';

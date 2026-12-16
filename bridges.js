@@ -28,9 +28,12 @@ export function embankments(snow,night){
       const dx=line[j][0]-x,dz=line[j][1]-z;
       const length=Math.hypot(dx,dz);
       const yaw=Math.atan2(-dz,dx);
+      const southEnd=i===0 && j===1;
+      const northEnd=i===bends.length-1 && j===line.length-1;
+      const slope=southEnd ? 1.27/length : northEnd ? -1.27/length : 0;
       const block=(at,side,y,w,h,d,color)=>[
-        x+(dx*at-dz*side)/length,y,z+(dz*at+dx*side)/length,
-        w,h,d,color,0,yaw
+        x+(dx*at-dz*side)/length,y+slope*at-(southEnd?1.27:0),z+(dz*at+dx*side)/length,
+        w*Math.hypot(1,slope),h,d,color,w>.5?Math.atan(slope):0,yaw
       ];
       blocks.push(block(length/2,0,.45,length+.19,1.38,4.8,'#786f62'));
       blocks.push(block(length/2,0,1.16,length+.13,.11,4.7,snow?'#f4f6f5':'#798d51'));

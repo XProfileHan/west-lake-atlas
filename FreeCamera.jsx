@@ -1,0 +1,88 @@
+import { useMapInput } from './mapInput.js';
+import React, { useEffect, useLayoutEffect, useRef } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
+import { PerspectiveCamera } from '@react-three/drei';
+import { MathUtils, Vector3 } from 'three';
+import { ground } from './terrain.js';
+
+function place(camera, view) {
+  const aspect=camera.aspect;
+  const fit=Math.max(1,1.55/aspect);
+  camera.rotation.order='YXZ';
+  camera.zoom=1;
+  if(view?.id){
+    const {x,z,yaw}=view;
+    camera.position.set(x+29*fit*Math.sin(yaw+.17),1+12*fit,z+29*fit*Math.cos(yaw+.17));
+    camera.lookAt(x,1,z);
+  }else if(view==='mountain'){
+    camera.position.set(537+16*fit,13+126*fit,145+143*fit);
+    camera.lookAt(537,13,145);
+  }else if(view){
+    camera.position.set(638+18*fit,1.35+11*fit,168+25*fit);
+    camera.lookAt(638,1.35,168);
+  }else{
+    const distance=850*Math.max(1,1.05/aspect);
+    camera.position.set(520, distance*.83,410+distance*.558);
+    camera.lookAt(520,0,410);
+  }
+  camera.updateProjectionMatrix();
+}
+
+function zoom(camera,factor){
+  camera.zoom=MathUtils.clamp(camera.zoom*factor,.62,8);
+  camera.updateProjectionMatrix();
+}
+
+export function FreeCamera({closeUp,command}){
+  const ref=useRef();
+  useMapInput(ref,closeUp,command);
+  const canvas=useThree(state=>state.gl.domElement);
+  const taps=useRef(new Set());
+  const keys=useRef(new Set());
+  const direction=useRef(new Vector3());
+  useLayoutEffect(()=>{
+    const camera=ref.current;
+    camera.aspect=canvas.clientWidth/canvas.clientHeight;
+    place(camera,closeUp);
+  },[closeUp,canvas]);
+  useEffect(()=>{
+    if(command.action==='reset') place(ref.current,null);
+    if(command.action==='in'||command.action==='out') zoom(ref.current,command.action==='in'?1.25:.8);
+  },[command]);
+  useEffect(()=>{
+    const camera=ref.current;
+
+    const active=keys.current;
+    const reset=()=>{active.clear();taps.current.clear();};
+    function down(event){
+      if(event.ctrlKey||event.metaKey||event.altKey||event.target.closest('select,input,textarea')) return;
+      if(['KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE','ShiftLeft','ShiftRight'].includes(event.code)){
+        if(!event.repeat) taps.current.add(event.code);
+        active.add(event.code);
+      }
+    }
+    const listeners=[
+      [window,'keydown',down],[window,'keyup',e=>active.delete(e.code)],[window,'blur',reset]
+    ];
+    for(const [target,type,fn] of listeners) target.addEventListener(type,fn,{passive:false});
+    return ()=>{
+      reset();
+      for(const [target,type,fn] of listeners) target.removeEventListener(type,fn);
+    };
+  },[canvas]);
+  useFrame((_,dt)=>{
+    const camera=ref.current;
+    const pressed=code=>Number(keys.current.has(code)||taps.current.has(code));
+    const fast=pressed('ShiftLeft')||pressed('ShiftRight');
+    const speed=MathUtils.clamp(camera.position.y*.56,3,480)*(fast?3:1);
+    const travel=direction.current.set(pressed('KeyD')-pressed('KeyA'),0,pressed('KeyS')-pressed('KeyW'));
+    travel.applyQuaternion(camera.quaternion);
+    travel.y+=pressed('KeyE')-pressed('KeyQ');
+    taps.current.clear();
+    const pos=camera.position;
+    pos.addScaledVector(travel.normalize(),speed*Math.min(dt,.09));
+    pos.y=MathUtils.clamp(pos.y,ground(pos.x,pos.z)*.34+.65,4500);
+    camera.updateMatrixWorld();
+  },-1);
+  return <PerspectiveCamera ref={ref} makeDefault fov={42} near={.08} far={9000}/>;
+}
