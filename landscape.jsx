@@ -1,12 +1,15 @@
+import { foliageGeometry } from './SuTrees.js';
+import {Cruises} from './Cruises.jsx';
+import {baiCauseway,jindai,spray,deckFinish} from './BaiCauseway.js';
 import { Roads, gradeRoads } from './Roads.jsx';
 import { useGLTF } from '@react-three/drei';
-import { embankments, spans, stonework } from './bridges.js';
+import { suFinish, bridgeModel, embankments, spans, stonework } from './bridges.js';
 import { mountainHeight, mountainShader, Rocks } from './Mountains.jsx';
 import { lakeShader, waveSlopes } from './water.js';
 import { Matrix4, Vector2, WebGLRenderTarget } from 'three';
 import React, { useMemo, useLayoutEffect, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { BoxGeometry, CanvasTexture, Color, CylinderGeometry, DodecahedronGeometry, ExtrudeGeometry, Object3D, PlaneGeometry, Shape, SRGBColorSpace } from 'three';
+import { BoxGeometry, CanvasTexture, Color, CylinderGeometry, Object3D, PlaneGeometry, SRGBColorSpace } from 'three';
 import { lakeMask, width, height } from './terrain.js';
 
 export const seasons = [
@@ -59,9 +62,10 @@ export function Landscape({image, season, night}) {
     camera.updateMatrixWorld();
     const model=scene.getObjectByName('causeway');
     if(!model) return;
-    // The reflected objects are static between camera or environment changes.
+    // Refresh moving boat reflections at 12 Hz when the camera is still.
     if(!dirty.current && lastView.equals(camera.matrixWorld) && mirror.width===w &&
-       mirror.height===h && mirror.zoom===camera.zoom) return;
+       mirror.height===h && mirror.zoom===camera.zoom && current.time.value-mirror.lastUpdate<1/12) return;
+    mirror.lastUpdate=current.time.value;
     mirror.setSize(w,h);
     mirror.zoom=camera.zoom;
     lastView.copy(camera.matrixWorld);
@@ -128,7 +132,7 @@ export function Landscape({image, season, night}) {
   </group>;
 }
 
-function Batch({geometry, items, lit=false}){
+function Batch({geometry, items, su=false, deck=false, lit=false}){
   const ref=useRef();
   useLayoutEffect(()=>{
     const object=new Object3D();
@@ -146,41 +150,8 @@ function Batch({geometry, items, lit=false}){
     ref.current.computeBoundingSphere();
   },[items]);
   return <instancedMesh ref={ref} args={[geometry,undefined,items.length]}>
-    {lit ? <meshBasicMaterial/> : <meshStandardMaterial roughness={.92} flatShading/>}
+    {lit ? <meshBasicMaterial/> : deck||su ? <meshStandardMaterial onBeforeCompile={su?suFinish:deckFinish}/> : <meshStandardMaterial side={geometry.type==="BufferGeometry"?2:0} roughness={.92} flatShading/>}
   </instancedMesh>;
-}
-
-function suRailings(season){
-  const masonry=[];
-  const stone=season.name==='冬'?'#ecf1f2':'#ccc2ad';
-  const top=x=>1.25+1.42*(1-(x/9)**2);
-  for(let x=-9;x<9;x+=.5){
-    const y=top(x+.25);
-    const angle=Math.atan((top(x+.5)-top(x))*2);
-    masonry.push([x+.25,y,0,.53,.19,3.5,stone,angle]);
-    for(const side of [-1,1]){
-      for(const elevation of [.34,.66]){
-        masonry.push([x+.25,y+elevation,side*1.61,.54,.09,.11,stone,angle]);
-      }
-      if(Number.isInteger(x)) masonry.push([x,top(x)+.42,side*1.61,.17,.86,.17,stone]);
-    }
-  }
-  for(const side of [-1,1]){
-    for(let i=0;i<24;i++){
-      const angle=(i+.5)*Math.PI/24;
-      masonry.push([4.7*Math.cos(angle),1.76*Math.sin(angle),side*1.61,.65,.32,.15,
-        i%2?'#aba18e':'#bfb5a1',Math.atan2(-1.76*Math.cos(angle),4.7*Math.sin(angle))]);
-    }
-  }
-  for(const side of [-1,1]){
-    for(let x=-9;x<=9;x++){
-      const y=top(x);
-      if(x===9) masonry.push([x,y+.42,side*1.61,.17,.86,.17,stone]);
-      masonry.push([x,y+.89,side*1.61,.25,.095,.25,stone]);
-      masonry.push([x,y+.99,side*1.61,.16,.13,.16,stone]);
-    }
-  }
-  return masonry;
 }
 
 // The approved asset spans 46 model units. Its ends meet the 26-unit
@@ -233,87 +204,41 @@ function Duanqiao({night,snow}){
   </group>;
 }
 
-function baiCauseway(season,night){
-  const masonry=[],trunks=[],leaves=[],lights=[];
-  const snowy=season.name==='冬';
-  const stone=snowy?'#ecf1f2':'#ccc2ad';
-  // The eastern approach slopes down to the mapped Beishan Street junction.
-  masonry.push([14.1,.956,0,2.32,.14,4.94,stone,-.282]);
-  for(const [start,end] of [[-118,-13]]){
-    const length=end-start;
-    masonry.push([(start+end)/2,.11,0,length,2.1,5.4,'#827d6f']);
-    masonry.push([(start+end)/2,1.16,0,length,.14,5.3,snowy?'#f0f5fa':'#829955']);
-    for(const side of [-1,1]){
-      masonry.push([(start+end)/2,1.26,side*2.57,length,.2,.22,stone]);
-      masonry.push([(start+end)/2,1.24,side*1.61,length,.16,.12,stone]);
-    }
-    for(let x=start;x<end;x++) masonry.push([x+.5,1.22,0,.986,.13,3.1,stone]);
-  }
-  for(const side of [-1,1]){
-    for(let x=-112;x<=-16;x+=8){
-      const z=side*2.06;
-      if(Math.abs(x)<13) continue;
-      const y=1.26;
-      const index=Math.abs(x/8);
-      trunks.push([x,y+1,z,.19,2,.19,'#594630']);
-      for(let branch=-1;branch<=1;branch++){
-        trunks.push([x+branch*.32,y+2,z,.085,1.35,.085,'#624937',-branch*.57]);
-        leaves.push([x+branch*.75,y+2.9-Math.abs(branch)*.48,z+branch*.32,
-          1.13,snowy?.56:1.14,1.06,season.foliage[(index+branch+4)%4]]);
-      }
-      if(index%2===0 && !snowy){
-        for(let j=0;j<10;j++){
-          const theta=j*Math.PI/5;
-          leaves.push([x+1.29*Math.cos(theta),y+1.83,z+.91*Math.sin(theta),
-            .19,.84+.4*Math.sin(j*3),.18,season.foliage[0]]);
-        }
-      }
-      const lampZ=side*2.38;
-      masonry.push([x,y+.69,lampZ,.1,1.38,.1,'#514335']);
-      lights.push([x,y+1.49,lampZ,.32,.43,.32,night?'#ffdb83':'#f3e6b9']);
-      masonry.push([x,y+1.75,lampZ,.46,.1,.46,'#494743']);
-    }
-  }
-  return {masonry,trunks,leaves,lights};
-}
-
 export function Causeway({season,night}){
   const shapes=useMemo(()=>{
-    const arch=new Shape();
-    arch.moveTo(-9,-.5);
-    arch.lineTo(-4.6,-.5);
-    for(let i=0;i<=40;i++){
-      const angle=Math.PI*(1-i/40);
-      arch.lineTo(4.6*Math.cos(angle),1.65*Math.sin(angle));
-    }
-    arch.lineTo(4.6,-.5);
-    arch.lineTo(9,-.5);
-    for(let x=9;x>=-9;x-=.5) arch.lineTo(x,1.25+1.42*(1-(x/9)**2));
-    arch.closePath();
-    return {stone:stonework(),arch:new ExtrudeGeometry(arch,{depth:3.2,bevelEnabled:false}),
-      box:new BoxGeometry(),trunk:new CylinderGeometry(.58,1,1,6),leaf:new DodecahedronGeometry(1)};
+    return {stone:stonework(),
+      limbs:new CylinderGeometry(.92,1,1,10),
+      veil:foliageGeometry('veil'),lance:foliageGeometry('lance'),
+      blossom:foliageGeometry('blossom'),broad:foliageGeometry('broad'),
+      box:new BoxGeometry(),trunk:new CylinderGeometry(.58,1,1,6),leaf:spray(),jindai:jindai()};
   },[]);
-  const banks=useMemo(()=>embankments(season.name==='冬',night),[season,night]);
-  const railings=useMemo(()=>suRailings(season),[season]);
+  const banks=useMemo(()=>embankments(season,night),[season,night]);
+  const bridges=useMemo(()=>spans.map(span=>({...span,...bridgeModel(span,season.name==='冬')})),[season]);
   const detail=useMemo(()=>baiCauseway(season,night),[season,night]);
   return <>
     <hemisphereLight intensity={night?.72:1.65} color={night?'#91bbff':'#fff9e8'} groundColor="#adac96"/>
     <directionalLight position={[250,450,320]} intensity={night?.65:2.3} color={night?'#8abaff':'#fff0cd'}/>
     <group name="causeway">
-      <Batch geometry={shapes.box} items={banks.blocks}/>
+      <Cruises night={night}/>
+      <Batch geometry={shapes.box} items={banks.blocks} su/>
       <Batch geometry={shapes.box} items={banks.lights} lit/>
-      {spans.map(({id,x,z,yaw,length,rise})=>
-        <group key={id} position={[x,1.25*(1-rise),z]} rotation-y={yaw} scale={[length/18,rise,1]}>
-          <mesh geometry={shapes.arch} position-z={-1.6}>
-            <meshStandardMaterial map={shapes.stone} roughness={.94}/>
-          </mesh>
-          <Batch geometry={shapes.box} items={railings}/>
+      {Object.entries(banks.trees).map(([kind,items])=>items.length>0 &&
+        <Batch key={kind} geometry={shapes[kind]} items={items}/>)}
+      {bridges.map(({id,x,z,yaw,width,body,blocks,plaque,y})=>
+        <group key={id} position={[x,0,z]} rotation-y={yaw}>
+          <mesh geometry={body}><meshStandardMaterial onBeforeCompile={suFinish} map={shapes.stone} roughness={.94}/></mesh>
+          <Batch geometry={shapes.box} items={blocks} su/>
+          {[-1,1].map(sign=><mesh key={sign} position={[0,y,sign*(width/2+.004)]} rotation-y={sign===1?0:Math.PI}>
+            <planeGeometry args={[.87,.32]}/>
+            <meshStandardMaterial map={plaque}/>
+          </mesh>)}
         </group>
       )}
     <group position={[638,0,168]} rotation-y={.902}>
       <Duanqiao night={night} snow={season.name==='冬'}/>
       <group position-y={-deckOffset}>
-        <Batch geometry={shapes.box} items={detail.masonry}/>
+        <mesh geometry={shapes.jindai}><meshStandardMaterial map={shapes.stone}/></mesh>
+        <Batch geometry={shapes.box} items={detail.masonry} deck/>
         <Batch geometry={shapes.trunk} items={detail.trunks}/>
         <Batch geometry={shapes.leaf} items={detail.leaves}/>
         <Batch geometry={shapes.box} items={detail.lights} lit/>
@@ -322,6 +247,3 @@ export function Causeway({season,night}){
     </group>
   </>;
 }
-
-
-

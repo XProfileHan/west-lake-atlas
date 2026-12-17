@@ -1,12 +1,12 @@
 export const groups = { scenery: '西湖十景', causeway: '堤岸', island: '湖中三岛', landmark: '地标' };
 
 export const suBridges = [
-  ['yingbo','映波桥','landmark',535,604,'苏堤六桥最南端，邻近花港观鱼。'],
-  ['suolan','锁澜桥','landmark',506,542,'从苏堤南端向北数的第二座桥。'],
-  ['wangshan','望山桥','landmark',487,472,'从苏堤南端向北数的第三座桥。'],
-  ['yadi','压堤桥','landmark',469,395,'从苏堤南端向北数的第四座桥。'],
-  ['dongpu','东浦桥','landmark',452,328,'从苏堤南端向北数的第五座桥。'],
-  ['kuahong','跨虹桥','landmark',445,299,'苏堤六桥最北端，邻近曲院风荷。'],
+  ['yingbo','映波桥','landmark',535.08,604.28,'苏堤六桥最南端，邻近花港观鱼。'],
+  ['suolan','锁澜桥','landmark',506.4,542.325,'从苏堤南端向北数的第二座桥。'],
+  ['wangshan','望山桥','landmark',487.215,472.34,'从苏堤南端向北数的第三座桥。'],
+  ['yadi','压堤桥','landmark',469.385,394.57,'从苏堤南端向北数的第四座桥。'],
+  ['dongpu','东浦桥','landmark',451.62,328.425,'从苏堤南端向北数的第五座桥。'],
+  ['kuahong','跨虹桥','landmark',443.68,294.54,'苏堤六桥最北端，邻近曲院风荷。'],
 ];
 
 export const places = [

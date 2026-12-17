@@ -1,4 +1,4 @@
-import roads from './roads.json';
+import {overview as roads} from './scenicRoads.js';
 import { spans } from './bridges.js';
 import shoreRim from './shoreline.json';
 import { suBridges } from './data.js';
@@ -91,7 +91,7 @@ export function lakeMask() {
     ctx.stroke();
   }
   // The 3D embankment replaces the wider cartographic stroke in this strip.
-  ctx.lineWidth=8;
+  ctx.lineWidth=10;
   ctx.strokeStyle='white';
   ctx.stroke(new Path2D(dikeGeometry.sudi));
   // Open the water channel under each arch, including the OSM bridge gaps.
@@ -103,6 +103,12 @@ export function lakeMask() {
     ctx.fillRect(-span.length*.26,-4.2,span.length*.52,8.4);
     ctx.restore();
   }
+  // The Bai Causeway mesh replaces the broad shoreline on the base map.
+  ctx.save();
+  ctx.translate(638,168);
+  ctx.rotate(-.902);
+  ctx.fillRect(-117,-9,105,18);
+  ctx.restore();
   // Pack coverage and signed shore distance together. The two scans run
   // once, so all camera angles and seasons share the same depth field.
   const w=canvas.width, h=canvas.height;

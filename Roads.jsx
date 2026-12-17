@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { BufferGeometry, Float32BufferAttribute, DoubleSide } from 'three';
-import roads from './roads.json';
+import roads,{isOverview} from './scenicRoads.js';
 
 // OpenStreetMap via OpenFreeMap, z14. Widths are visual estimates in scene
 // units. Separate mapped carriageways keep the median between them.
@@ -110,7 +110,7 @@ function dividedSections(line,nodes){
 }
 
 function buildRoads(terrain){
-  const positions=[],coords=[],types=[],indices=[];
+  const positions=[],coords=[],types=[],indices=[],levels=[];
   const {width,widthSegments,heightSegments}=terrain.parameters;
   const step=width/widthSegments;
   const stride=widthSegments+1;
@@ -132,6 +132,7 @@ function buildRoads(terrain){
       const curb=profile[1]<=3 ? Math.min(1,junction)*.021*Math.max(0,Math.min(1,(edge-.78)/.04)) : 0;
       positions.push(px,y+profile[2]+curb+(divided ? side*.014 : 0),pz);
       coords.push(side,along);
+      levels.push(profile[3]);
       types.push(profile[0],profile[1],junction);
     }
     for(let i=2;i<poly.length;i++) indices.push(start,start+i-1,start+i);
@@ -156,11 +157,12 @@ function buildRoads(terrain){
     }
   }
   const nodes=roads.flatMap(([kind,,,line])=>profiles[kind][1]<=3 ? line.filter(p=>p[2]) : []);
-  for(const [kind,,bridge,source] of roads){
+  for(const road of roads){
+    const [kind,,bridge,source]=road;
     const [span,type]=profiles[kind];
     const curve=type<=4 ? roundBends(source) : source;
     const line=type===2 || type===3 ? dividedSections(curve,nodes) : curve;
-    const profile=[span,type,.029+span*.007+(bridge ? .023 : 0)];
+    const profile=[span,type,.029+span*.007+(bridge ? .023 : 0),isOverview(road)?0:type>=7?2:1];
     let distance=0;
     const sections=[];
     for(let i=0;i<line.length;i++){
@@ -206,12 +208,14 @@ function buildRoads(terrain){
   for(const [i,[x,z,y]] of approach.entries()){
     positions.push(x,y,z);
     coords.push(i===0||i===3?-1:1,i<2?0:6);
+    levels.push(0);
     types.push(3,6,3);
   }
   indices.push(first,first+1,first+2,first,first+2,first+3);
   const mesh=new BufferGeometry();
   mesh.setAttribute('position',new Float32BufferAttribute(positions,3));
   mesh.setAttribute('uv',new Float32BufferAttribute(coords,2));
+  mesh.setAttribute('level',new Float32BufferAttribute(levels,1));
   mesh.setAttribute('road',new Float32BufferAttribute(types,3));
   mesh.setIndex(indices);
   return mesh;
@@ -221,20 +225,26 @@ export function Roads({terrain,night,snow}){
   const geometry=useMemo(()=>buildRoads(terrain),[terrain]);
   const uniforms=useMemo(()=>({dark:{value:Number(night)},snow:{value:Number(snow)}}),[night,snow]);
   return <mesh geometry={geometry} renderOrder={2}>
-    <shaderMaterial side={DoubleSide} uniforms={uniforms} polygonOffset polygonOffsetFactor={-1} polygonOffsetUnits={-2}
+    <shaderMaterial transparent forceSinglePass side={DoubleSide} uniforms={uniforms} polygonOffset polygonOffsetFactor={-1} polygonOffsetUnits={-2}
       vertexShader={`
         attribute vec3 road;
+        attribute float level;
+        varying float visibility;
         varying vec2 coord;
         varying vec3 style;
         varying vec2 world;
         void main(){
+          // Visible world height at each vertex, accounting for perspective and zoom.
+          gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+          float span=2.*gl_Position.w/projectionMatrix[1][1];
+          visibility=level<.5?1.:level<1.5?1.-smoothstep(140.,380.,span):1.-smoothstep(70.,220.,span);
           coord=uv;
           style=road;
           world=position.xz;
-          gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
         }
       `} fragmentShader={`
         uniform float dark,snow;
+        varying float visibility;
         varying vec2 coord;
         varying vec3 style;
         varying vec2 world;
@@ -243,6 +253,7 @@ export function Roads({terrain,night,snow}){
           return (1.-smoothstep(.012,.024+a,abs(fract(v+.5)-.5)))*(1.-smoothstep(.1,.6,a));
         }
         void main(){
+          if(visibility<.01) discard;
           float kind=style.y;
           float side=abs(coord.x);
           float aa=max(.001,fwidth(coord.x));
@@ -285,7 +296,7 @@ export function Roads({terrain,night,snow}){
           vec2 border=min(world,vec2(1100.,800.)-world);
           float margin=smoothstep(0.,.095,min(border.x/1100.,border.y/800.));
           vec3 backdrop=mix(vec3(.552,.571,.392),vec3(.008,.020,.041),dark);
-          gl_FragColor=vec4(mix(backdrop,color,margin),1.);
+          gl_FragColor=vec4(mix(backdrop,color,margin),visibility);
           #include <colorspace_fragment>
         }
       `}/>

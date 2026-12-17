@@ -12,7 +12,7 @@ function place(camera, view) {
   camera.zoom=1;
   if(view?.id){
     const {x,z,yaw}=view;
-    camera.position.set(x+29*fit*Math.sin(yaw+.17),1+12*fit,z+29*fit*Math.cos(yaw+.17));
+    camera.position.set(x+19*fit*Math.sin(yaw+.24),1+6*fit,z+19*fit*Math.cos(yaw+.24));
     camera.lookAt(x,1,z);
   }else if(view==='mountain'){
     camera.position.set(537+16*fit,13+126*fit,145+143*fit);
