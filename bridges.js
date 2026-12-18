@@ -1,6 +1,6 @@
 import { CanvasTexture, RepeatWrapping, SRGBColorSpace, Shape, ExtrudeGeometry } from 'three';
 import { suBridges } from './data.js';
-import { plantSuTree } from './SuTrees.js';
+import { plantShoreTree } from './SuTrees.js';
 
 // OpenFreeMap/OSM deck endpoints, north to south. Widen the approaches
 // for the scene's exaggerated deck heights without moving the arch centers.
@@ -91,16 +91,20 @@ const bends=[
   [[525.22,581.51],[518.81,569.48]],
   [[496.11,508.73]],[],[[461.38,363.62]],[],[[438.62,276.08]]
 ];
+export const suSections=bends.map((points,i)=>{
+  const line=[...points];
+  if(i>0)line.unshift(spans[i-1].north);
+  if(i<spans.length)line.push(spans[i].south);
+  return line;
+});
+
 export function embankments(season,night){
   const blocks=[],lights=[],trees={limbs:[],veil:[],lance:[],broad:[],blossom:[]},snow=season.name==='冬';
   let seed=41;
   const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
   const pick=list=>list[Math.floor(random()*list.length)];
   const plank=['#865b3b','#926849','#80563b','#785236'];
-  for(let i=0;i<bends.length;i++){
-    const line=[...bends[i]];
-    if(i>0) line.unshift(spans[i-1].north);
-    if(i<spans.length) line.push(spans[i].south);
+  for(const [i,line] of suSections.entries()){
     const total=line.slice(1).reduce((len,p,j)=>len+Math.hypot(p[0]-line[j][0],p[1]-line[j][1]),0);
     const walkSide=i===0?1:-1;
     const ranges=[[[10,total-1]],[[8,total-1]],[[1,27],[31,total-1]],[[4,total-1]],[[1,total-12]],[],[]][i];
@@ -137,7 +141,7 @@ export function embankments(season,night){
         for(let t=1.3+random(),k=0;t<length-1.2;t+=2.95+.91*random(),k++){
           if(s===walkSide&&entry(start+t))continue;
           const [px,pz]=project(t,s*(1.22+.24*random()));
-          plantSuTree(trees,season,px,pz,-s*dz/length,s*dx/length,k+(s===1?1:0));
+          plantShoreTree(trees,season,px,pz,-s*dz/length,s*dx/length,k+(s===1?1:0));
           if(k%4===1&&t+1.8<length&&(s!==walkSide||(!entry(start+t+1.5)&&!entry(start+t-1.55)))){
             put(t+1.5,s*1.32,1.64,.055,1.4,.055,'#3f4239');
             put(t+1.5,s*1.32,2.43,.19,.26,.19,night?'#ffcc79':'#ebdfbd',lights);
@@ -218,7 +222,10 @@ export function suFinish(shader){
     float fleck=fract(52.982*fract(dot(floor(uvSu*89.),vec2(.06711,.00584))));
     float stain=sin(uvSu.x*9.+sin(uvSu.y*13.))*cos(uvSu.y*6.);
     float wet=1.-smoothstep(.08,.56,suPos.y+.064*stain+.07*fleck);
-    diffuseColor.rgb*=mix(vec3(1.),vec3(.31,.39,.26),wet)*(.89+.21*fleck+.036*stain);
+    diffuseColor.rgb*=mix(vec3(.82,.88,.96),vec3(.24,.30,.27),wet)*(.84+.21*fleck+.057*stain);
+    float shadow=smoothstep(1.34,4.5,abs(suPos.x)+.33*stain);
+    if(suPos.x<400.)diffuseColor.rgb*=.9-.47*shadow;
+    else if(suPos.y<.9)diffuseColor.rgb*=.67+.12*stain;
     if(suPos.x>400. && suPos.y>.8 && suPos.y<1.08){
       vec2 p=suPos.xz;
       float cover=sin(2.1*p.y+sin(1.7*p.x))+.63*sin(3.4*p.x-p.y)+

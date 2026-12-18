@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { BufferGeometry, Float32BufferAttribute, DoubleSide } from 'three';
+import { Color, BufferGeometry, Float32BufferAttribute, DoubleSide } from 'three';
 import roads,{isOverview} from './scenicRoads.js';
 
 // OpenStreetMap via OpenFreeMap, z14. Widths are visual estimates in scene
@@ -223,10 +223,11 @@ function buildRoads(terrain){
 
 export function Roads({terrain,night,snow}){
   const geometry=useMemo(()=>buildRoads(terrain),[terrain]);
-  const uniforms=useMemo(()=>({dark:{value:Number(night)},snow:{value:Number(snow)}}),[night,snow]);
+  const uniforms=useMemo(()=>({fogDensity:{value:0},fogColor:{value:new Color()},dark:{value:Number(night)},snow:{value:Number(snow)}}),[night,snow]);
   return <mesh geometry={geometry} renderOrder={2}>
-    <shaderMaterial transparent forceSinglePass side={DoubleSide} uniforms={uniforms} polygonOffset polygonOffsetFactor={-1} polygonOffsetUnits={-2}
+    <shaderMaterial fog transparent forceSinglePass side={DoubleSide} uniforms={uniforms} polygonOffset polygonOffsetFactor={-1} polygonOffsetUnits={-2}
       vertexShader={`
+        #include <fog_pars_vertex>
         attribute vec3 road;
         attribute float level;
         varying float visibility;
@@ -236,6 +237,7 @@ export function Roads({terrain,night,snow}){
         void main(){
           // Visible world height at each vertex, accounting for perspective and zoom.
           gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+          vFogDepth=gl_Position.w;
           float span=2.*gl_Position.w/projectionMatrix[1][1];
           visibility=level<.5?1.:level<1.5?1.-smoothstep(140.,380.,span):1.-smoothstep(70.,220.,span);
           coord=uv;
@@ -243,6 +245,7 @@ export function Roads({terrain,night,snow}){
           world=position.xz;
         }
       `} fragmentShader={`
+        #include <fog_pars_fragment>
         uniform float dark,snow;
         varying float visibility;
         varying vec2 coord;
@@ -295,9 +298,10 @@ export function Roads({terrain,night,snow}){
           color*=mix(vec3(1.),vec3(.115,.17,.26),dark);
           vec2 border=min(world,vec2(1100.,800.)-world);
           float margin=smoothstep(0.,.095,min(border.x/1100.,border.y/800.));
-          vec3 backdrop=mix(vec3(.552,.571,.392),vec3(.008,.020,.041),dark);
+          vec3 backdrop=mix(vec3(.723,.776,.855),vec3(.008,.020,.041),dark);
           gl_FragColor=vec4(mix(backdrop,color,margin),visibility);
           #include <colorspace_fragment>
+          #include <fog_fragment>
         }
       `}/>
   </mesh>;

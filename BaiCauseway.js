@@ -1,23 +1,9 @@
-import {Shape,ExtrudeGeometry,BufferGeometry,Float32BufferAttribute} from 'three';
+import {plantShoreTree} from './SuTrees.js';
+import {Shape,ExtrudeGeometry} from 'three';
 
 function randomStream(){
   let seed=7103;
   return ()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
-}
-
-// Small overlapping leaf sprays, shared by both rows of trees.
-export function spray(){
-  const points=[],random=randomStream();
-  for(let i=0;i<86;i++){
-    const x=random()-.5,y=random()-.5,z=random()-.5;
-    const a=random()*6.283,u=.078*Math.cos(a),v=.078*Math.sin(a);
-    points.push(x-u,y,z-v,x-v,y+.115,z+u,x+u,y,z+v,
-      x+u,y,z+v,x+v,y-.115,z-u,x-u,y,z-v);
-  }
-  const g=new BufferGeometry();
-  g.setAttribute('position',new Float32BufferAttribute(points,3));
-  g.computeVertexNormals();
-  return g;
 }
 
 const center=-74;
@@ -39,7 +25,7 @@ export function jindai(){
 }
 
 export function baiCauseway(season,night){
-  const masonry=[],trunks=[],leaves=[],lights=[],random=randomStream();
+  const masonry=[],trees={limbs:[],lance:[],veil:[],blossom:[],broad:[]},lights=[],random=randomStream();
   const snow=season.name==='冬',stone=snow?'#e4ebee':'#aaa69b';
   const pick=list=>list[Math.floor(random()*list.length)];
   const granite=['#848279','#989487','#77766e','#979181'];
@@ -80,8 +66,8 @@ export function baiCauseway(season,night){
         }
       }
       for(let i=0;a+1.6+i*3.05<b-.8;i++){
-        const x=a+1.6+i*3.05,z=side*1.55,willow=i%2===0;
-        plantTree({x,z,y:1.26,willow,random,season,trunks,leaves});
+        const x=a+1.6+i*3.05+random()*.28-.14,z=side*(1.47+random()*.12);
+        plantShoreTree(trees,season,x,z,0,side,i,1.26);
         if(i%3===1){
           const lx=x+1.45;
           masonry.push([lx,1.93,z,.055,1.3,.055,'#383831'],[lx,2.85,z,.27,.045,.27,'#35372d']);
@@ -93,7 +79,7 @@ export function baiCauseway(season,night){
       }
     }
   }
-  return {masonry,trunks,leaves,lights};
+  return {masonry,trees,lights};
 }
 
 
@@ -113,28 +99,4 @@ export function deckFinish(shader){
       diffuseColor.rgb*=1.-(.42+.16*flecks)*(1.-smoothstep(.25,1.65,d+.18*flecks));
     }
   `);
-}
-
-export function plantTree({x,z,y,willow,random,season,trunks,leaves}){
-  const snow=season.name==='冬';
-  const pick=list=>list[Math.floor(random()*list.length)];
-  const h=(willow?1.18:.78)+random()*.28;
-  const bark=pick(['#4e4336','#544a41','#42382d']);
-  trunks.push([x,y+h/2,z,.18,h,.18,bark]);
-  for(let j=0;j<8;j++){
-    const angle=j*2.4+random()*.5,r=(.55+random()*.55)*(willow?1:.77);
-    const rise=.4+random()*.6;
-    const px=x+r*Math.cos(angle),pz=z-r*Math.sin(angle),py=y-.02+h+rise;
-    trunks.push([(x+px)/2,py-rise/2,(z+pz)/2,.067,Math.hypot(r,rise),.067,bark,-Math.atan2(r,rise),angle]);
-    for(let k=0;k<4;k++){
-      const u=px+random()*.52-.26,v=pz+random()*.52-.26;
-      const tint=season.foliage[(willow?0:1)+2*(k%2)];
-      const size=willow?.69:.48;
-      if(!snow || k===0) leaves.push([u,py+random()*.36,v,size,snow?.09:size*.78,size,tint,0,angle]);
-      if(willow && k<3){
-        const drop=.78+random()*.94;
-        leaves.push([u,py+.18-drop*.5,v,snow?.021:.105,drop,snow?.021:.12,snow?bark:tint,.07*Math.sin(j),angle]);
-      }
-    }
-  }
 }

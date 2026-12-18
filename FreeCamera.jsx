@@ -10,10 +10,16 @@ function place(camera, view) {
   const fit=Math.max(1,1.55/aspect);
   camera.rotation.order='YXZ';
   camera.zoom=1;
-  if(view?.id){
+  if(view?.focus){
+    const [x,y,z,dx,dy,dz,lens=1]=view.focus;
+    camera.zoom=lens;
+    const distance=Math.max(1,view.portraitFit/aspect);
+    camera.position.set(x+dx*distance,y+dy*distance,z+dz*distance);
+    camera.lookAt(x,y,z);
+  }else if(view?.id){
     const {x,z,yaw}=view;
-    camera.position.set(x+19*fit*Math.sin(yaw+.24),1+6*fit,z+19*fit*Math.cos(yaw+.24));
-    camera.lookAt(x,1,z);
+    camera.position.set(x+23*fit*Math.sin(yaw+.11),2.36+2.35*fit,z+23*fit*Math.cos(yaw+.11));
+    camera.lookAt(x,2.36,z);
   }else if(view==='mountain'){
     camera.position.set(537+16*fit,13+126*fit,145+143*fit);
     camera.lookAt(537,13,145);

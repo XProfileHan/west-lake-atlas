@@ -80,17 +80,17 @@ export const lakeShader = `
     float gust=noiseAt(p*.00071-vec2(.0012,.00065)*time);
     slopes+=ripple(q,vec2(.81,.586),.185,.022)*(.10+.28*gust)*close;
     slopes*=(.69+.58*gust)*mix(.42,1.,smoothstep(0.,4.,shore));
-    vec3 normal=normalize(vec3(slopes.x*.24,1.,slopes.y*.24));
+    vec3 normal=normalize(vec3(slopes.x*.088,1.,slopes.y*.088));
     vec3 ray=reflect(-eye,normal);
     float fresnel=.025+.975*pow(1.-clamp(dot(eye,normal),0.,1.),5.);
     float horizon=1.-smoothstep(.03,.74,ray.y);
-    vec3 sky=mix(vec3(.29,.53,.73),vec3(.97,.93,.80),horizon);
+    vec3 sky=mix(vec3(.36,.48,.6),vec3(.72,.79,.87),horizon);
     vec2 cloudUV=p*.000037+ray.xz*.039/max(.24,ray.y)+vec2(.00038,-.00013)*time;
     float clouds=smoothstep(.34,.72,noiseAt(cloudUV)*.63+
       noiseAt(cloudUV*2.31)*.26+noiseAt(cloudUV*5.3)*.11);
     sky=mix(sky,vec3(.95,.95,.91),clouds*.68);
     sky*=mix(vec3(1.),vec3(.08,.13,.23),dark);
-    vec3 depth=lake*vec3(.35,.57,.64)*(.91+swell.z*.32);
+    vec3 depth=lake*vec3(.48,.64,.67)*(.93+swell.z*.14);
     depth*=mix(vec3(1.),vec3(.045,.12,.21),dark);
     // Approximate bathymetry from shore distance. Attenuate bottom light
     // by its path length through the water, including the refracted view.
@@ -105,15 +105,15 @@ export const lakeShader = `
     bed*=mix(vec3(1.),vec3(.05,.092,.18),dark);
     vec3 transmission=exp(-vec3(1.7,1.09,1.29)*meters/underwaterCos);
     vec3 sea=mix(mix(depth,bed,transmission),sky,.085+fresnel*.89);
-    sea+=sky*(.061*slopes.y+.035*slopes.x);
+    sea+=sky*(.023*slopes.y+.018*slopes.x);
     vec3 light=normalize(mix(vec3(-.43,.59,-.71),vec3(-.53,.51,-.67),dark));
     float alignment=max(dot(ray,light),0.);
     sea+=mix(vec3(1.,.78,.43),vec3(.13,.21,.32),dark)
          * (1.-.66*clouds)*(pow(alignment,120.)*.055+pow(alignment,1700.)*.86);
     vec2 screen=gl_FragCoord.xy/resolution;
     vec2 bend=vec2(dot(slopes,vec2(viewMatrix[0][0],viewMatrix[2][0])),slopes.y);
-    vec4 mirror=texture2D(reflection,screen+bend*vec2(.022,.012)*close);
-    sea=sea*(1.-.76*mirror.a)+mirror.rgb*(.53+fresnel*.35);
+    vec4 mirror=texture2D(reflection,screen+bend*vec2(.0055,.008)*close);
+    sea=mix(sea*(1.-(.52+.39*fresnel)*mirror.a)+mirror.rgb*(.4+fresnel*.46),sea,smoothstep(150.,305.,cameraPosition.y));
     vec2 offset=p-vec2(638.,168.);
     vec2 local=vec2(dot(offset,vec2(.62,-.785)),dot(offset,vec2(.785,.62)));
     float edge=abs(local.y+.32*slopes.y);
@@ -125,5 +125,3 @@ export const lakeShader = `
     return max(sea,vec3(.002));
   }
 `;
-
-

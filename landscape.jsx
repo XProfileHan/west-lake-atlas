@@ -1,27 +1,32 @@
+import {Sky,finishInMist,mistShader} from './Atmosphere.jsx';
+import {Woodland} from './Woodland.jsx';
+import {Landmarks} from './Landmarks.jsx';
+import {cluster,planting,bridgeGroves,growGroves,treeShade,islandEdges} from './Groves.js';
 import { foliageGeometry } from './SuTrees.js';
 import {Cruises} from './Cruises.jsx';
-import {baiCauseway,jindai,spray,deckFinish} from './BaiCauseway.js';
+import {baiCauseway,jindai,deckFinish} from './BaiCauseway.js';
 import { Roads, gradeRoads } from './Roads.jsx';
 import { useGLTF } from '@react-three/drei';
-import { suFinish, bridgeModel, embankments, spans, stonework } from './bridges.js';
+import { suFinish, suSections, bridgeModel, embankments, spans, stonework } from './bridges.js';
 import { mountainHeight, mountainShader, Rocks } from './Mountains.jsx';
 import { lakeShader, waveSlopes } from './water.js';
-import { Matrix4, Vector2, WebGLRenderTarget } from 'three';
+import { IcosahedronGeometry, Matrix4, Vector2, WebGLRenderTarget } from 'three';
 import React, { useMemo, useLayoutEffect, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { BoxGeometry, CanvasTexture, Color, CylinderGeometry, Object3D, PlaneGeometry, SRGBColorSpace } from 'three';
 import { lakeMask, width, height } from './terrain.js';
 
 export const seasons = [
-  { name:'春', foliage:['#93bb54','#ef9ca6','#ccda74','#f7cbd0'], lake:'#55a39a', hills:'#87aa63' },
-  { name:'夏', foliage:['#51894a','#427542','#6b9e46','#377654'], lake:'#22858d', hills:'#478457' },
-  { name:'秋', foliage:['#cf602f','#f8b646','#b54929','#c99e49'], lake:'#548fa0', hills:'#c48942' },
+  { name:'春', foliage:['#93bb54','#ef9ca6','#ccda74','#f7cbd0'], lake:'#829e9a', hills:'#829364' },
+  { name:'夏', foliage:['#51894a','#427542','#6b9e46','#377654'], lake:'#648c88', hills:'#557254' },
+  { name:'秋', foliage:['#cf602f','#f8b646','#b54929','#c99e49'], lake:'#8397a2', hills:'#9c8859' },
   { name:'冬', foliage:['#e3eff2','#f5fafc','#bcd0d3','#aec2c8'], lake:'#7997ac', hills:'#dce8ee' },
 ];
 
 export function Landscape({image, season, night}) {
   const material = useRef();
   const surfaceRef = useRef();
+  const groveRef = useRef();
   const mirror = useMemo(()=>new WebGLRenderTarget(1,1),[]);
   const lastView = useMemo(()=>new Matrix4(),[]);
   const dirty = useRef(true);
@@ -34,17 +39,41 @@ export function Landscape({image, season, night}) {
       vertices.setY(i,mountainHeight(vertices.getX(i),vertices.getZ(i)));
     }
     gradeRoads(surface);
+    // Blend the DEM into level terraces under the pagodas and their approach stairs.
+    for(const [x,z,radius] of [[613,590,9],[593,130,4.3]]){
+      const level=mountainHeight(x,z);
+      for(let i=0;i<vertices.count;i++){
+        const d=Math.hypot(vertices.getX(i)-x,vertices.getZ(i)-z);
+        if(d>radius+6)continue;
+        const f=Math.max(0,(d-radius)/6);
+        vertices.setY(i,level+(vertices.getY(i)-level)*f*f*(3-2*f));
+      }
+    }
     surface.computeVertexNormals();
     return surface;
   },[]);
+  const mask=useMemo(()=>lakeMask(),[]);
+  const {sites,forest}=useMemo(()=>planting(geometry,mask),[geometry,mask]);
+  const banks=useMemo(()=>bridgeGroves(suSections),[]);
+  const woodland=useMemo(()=>forest.concat(banks.sprays),[forest,banks]);
+  const shade=useMemo(()=>new CanvasTexture(treeShade(sites,forest)),[sites,forest]);
   const uniforms = useMemo(()=>{
     const texture = new CanvasTexture(image);
     texture.colorSpace = SRGBColorSpace;
     texture.anisotropy = 4;
-    return {snow:{value:0},mask:{value:new CanvasTexture(lakeMask())}, waves:{value:waveSlopes()},
+    return {fogDensity:{value:0},fogColor:{value:new Color()},snow:{value:0},mask:{value:new CanvasTexture(mask)},shade:{value:shade}, waves:{value:waveSlopes()},
       reflection:{value:mirror.texture},resolution:{value:new Vector2()},atlas:{value:texture}, time:{value:0}, dark:{value:0},
       lake:{value:new Color()}, forest:{value:new Color()}};
-  },[image]);
+  },[image,mask,shade]);
+  const mist=useMemo(()=>finishInMist(uniforms.waves),[uniforms]);
+  const groups=useMemo(()=>({
+    ...growGroves(sites,season),...islandEdges(mask,season)
+  }),[sites,mask,season]);
+  const species=useMemo(()=>({
+    stones:new IcosahedronGeometry(1,0),rushes:cluster('pine'),
+    limbs:new CylinderGeometry(.72,1,1,7),pine:cluster('pine'),
+    maple:cluster('maple'),ginkgo:cluster('ginkgo')
+  }),[]);
   useLayoutEffect(()=>{
     const current = material.current.uniforms;
     dirty.current=true;
@@ -57,9 +86,12 @@ export function Landscape({image, season, night}) {
     const {gl,scene,camera}=state;
     const current=material.current.uniforms;
     current.time.value += delta;
+    // Keep haze low over the water and lift it as the camera moves to the overview.
+    if(scene.fog)scene.fog.density=.0057/(1+(Math.max(camera.position.y,0)/118)**2.15);
     const size=gl.getDrawingBufferSize(current.resolution.value);
     const w=Math.ceil(size.x*.65), h=Math.ceil(size.y*.65);
     camera.updateMatrixWorld();
+    if(camera.position.y>320)return;
     const model=scene.getObjectByName('causeway');
     if(!model) return;
     // Refresh moving boat reflections at 12 Hz when the camera is still.
@@ -77,37 +109,48 @@ export function Landscape({image, season, night}) {
       scene.background=null;
       gl.setClearAlpha(0);
       surfaceRef.current.visible=false;
-      model.scale.y=-1;
+      model.scale.y=groveRef.current.scale.y=-1;
       gl.setRenderTarget(mirror);
       gl.render(scene,camera);
     } finally {
-      model.scale.y=1;
+      model.scale.y=groveRef.current.scale.y=1;
       surfaceRef.current.visible=true;
       scene.background=background;
       gl.setClearAlpha(alpha);
       gl.setRenderTarget(target);
     }
   });
-  return <group ref={surfaceRef}>
+  return <>
+    <group ref={groveRef}>
+      <Batch geometry={species.limbs} items={banks.limbs}/>
+      <Woodland mist={mist} trees={woodland} waves={uniforms.waves} season={season} night={night}/>
+      <TreeBatches groups={groups} shapes={species} mist={mist}/>
+    </group>
+    <group ref={surfaceRef}>
+    <Sky waves={uniforms.waves} night={night}/>
     <Roads terrain={geometry} night={night} snow={season.name==='冬'}/>
-    <Rocks snow={season.name==='冬'}/>
+    <Rocks mist={mist} snow={season.name==='冬'}/>
     <mesh geometry={geometry}>
-    <shaderMaterial ref={material} uniforms={uniforms} vertexShader={`
+    <shaderMaterial fog ref={material} uniforms={uniforms} vertexShader={`
       varying vec2 coord;
       varying vec3 world;
       varying vec3 terrainNormal;
+      #include <fog_pars_vertex>
       void main(){
         coord=uv;
         world=position;
         terrainNormal=normal;
         gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+        vFogDepth=gl_Position.w;
       }`} fragmentShader={`
-      uniform sampler2D atlas;
+      uniform sampler2D atlas,shade;
+      #include <fog_pars_fragment>
       uniform vec3 forest;
       ${lakeShader}
       varying vec2 coord;
       varying vec3 world;
       ${mountainShader}
+      ${mistShader}
       void main(){
         vec3 base=texture2D(atlas,coord).rgb;
         vec2 field=texture2D(mask,coord).rg;
@@ -115,24 +158,57 @@ export function Landscape({image, season, night}) {
         float shore=(field.g*255.-128.)/5.+(grain-.5)*.44;
         float aa=max(.035,fwidth(shore)*.6);
         float water=mix(smoothstep(-aa,aa,shore),field.r,smoothstep(.32,1.2,aa));
-        // Preserve the atlas lettering laid over the lake.
-        vec2 labelOffset=abs(world.xz-vec2(616.,423.));
-        if(labelOffset.x<60. && labelOffset.y<29.) water*=1.-smoothstep(.39,.68,base.r);
         vec3 land=mountains(world,base,grain);
         land=mix(land,bankColor(world.xz,shore,land,grain),1.-smoothstep(.1,1.3,shore));
+        vec2 isle=abs(world.xz-vec2(557.,475.));
+        if((isle.x<24. && isle.y<25.) || (abs(world.z-358.)<10. && abs(world.x-530.)<29.)){
+          float turf=smoothstep(.12,1.2,-shore)*(.7+.19*noiseAt(world.xz*2.));
+          land=mix(land,forest*.85,turf*(1.-snow));
+        }
+        vec2 cover=texture2D(shade,coord).rg;
+        float canopy=min(1.,cover.r+cover.g*(1.-.86*snow));
+        land*=1.-canopy*(.47+.18*noiseAt(world.xz*6.));
         land*=mix(vec3(1.),vec3(.073,.124,.23),dark);
+        land=valleyMist(land,world);
         vec3 sea=lakeColor(world.xz,shore);
         vec2 margin=min(coord,1.-coord);
         float fade=smoothstep(0.,.095,min(margin.x,margin.y));
-        vec3 backdrop=mix(vec3(.552,.571,.392),vec3(.008,.020,.041),dark);
+        vec3 backdrop=mix(vec3(.723,.776,.855),vec3(.008,.020,.041),dark);
         gl_FragColor=vec4(mix(backdrop,mix(land,sea,water),fade),1.);
         #include <colorspace_fragment>
+        #include <fog_fragment>
       }`}/>
     </mesh>
-  </group>;
+  </group></>;
 }
 
-function Batch({geometry, items, su=false, deck=false, lit=false}){
+function TreeBatches({groups,shapes,mist}){
+  // Cull whole patches outside the camera, especially on low-angle shots.
+  const patches=useMemo(()=>{
+    const chunks=new Map();
+    for(const [kind,items] of Object.entries(groups)){
+      for(const item of items){
+        const key=kind+'-'+Math.floor(item[0]/96)+'-'+Math.floor(item[2]/96);
+        if(!chunks.has(key))chunks.set(key,{key,kind,items:[]});
+        chunks.get(key).items.push(item);
+      }
+    }
+    return [...chunks.values()];
+  },[groups]);
+  useFrame(({camera})=>{
+    const altitude=camera.position.y/camera.zoom;
+    const fraction=altitude>220?.13:altitude>95?.4:1;
+    for(const kind of Object.keys(groups)){
+      const geometry=shapes[kind];
+      if(geometry.type==='BufferGeometry'&&!geometry.index){
+        geometry.setDrawRange(0,3*Math.ceil(geometry.attributes.position.count*fraction/3));
+      }
+    }
+  },-1);
+  return patches.map(({key,kind,items})=><Batch key={key} geometry={shapes[kind]} items={items} mist={mist}/>);
+}
+
+function Batch({geometry, items, mist, su=false, deck=false, lit=false}){
   const ref=useRef();
   useLayoutEffect(()=>{
     const object=new Object3D();
@@ -150,7 +226,7 @@ function Batch({geometry, items, su=false, deck=false, lit=false}){
     ref.current.computeBoundingSphere();
   },[items]);
   return <instancedMesh ref={ref} args={[geometry,undefined,items.length]}>
-    {lit ? <meshBasicMaterial/> : deck||su ? <meshStandardMaterial onBeforeCompile={su?suFinish:deckFinish}/> : <meshStandardMaterial side={geometry.type==="BufferGeometry"?2:0} roughness={.92} flatShading/>}
+    {lit ? <meshBasicMaterial/> : deck||su ? <meshStandardMaterial onBeforeCompile={su?suFinish:deckFinish}/> : <meshStandardMaterial onBeforeCompile={mist} side={geometry.type==="BufferGeometry"?2:0} roughness={.92} flatShading/>}
   </instancedMesh>;
 }
 
@@ -210,20 +286,20 @@ export function Causeway({season,night}){
       limbs:new CylinderGeometry(.92,1,1,10),
       veil:foliageGeometry('veil'),lance:foliageGeometry('lance'),
       blossom:foliageGeometry('blossom'),broad:foliageGeometry('broad'),
-      box:new BoxGeometry(),trunk:new CylinderGeometry(.58,1,1,6),leaf:spray(),jindai:jindai()};
+      box:new BoxGeometry(),jindai:jindai()};
   },[]);
   const banks=useMemo(()=>embankments(season,night),[season,night]);
   const bridges=useMemo(()=>spans.map(span=>({...span,...bridgeModel(span,season.name==='冬')})),[season]);
   const detail=useMemo(()=>baiCauseway(season,night),[season,night]);
   return <>
-    <hemisphereLight intensity={night?.72:1.65} color={night?'#91bbff':'#fff9e8'} groundColor="#adac96"/>
-    <directionalLight position={[250,450,320]} intensity={night?.65:2.3} color={night?'#8abaff':'#fff0cd'}/>
+    <hemisphereLight intensity={night?.72:2.07} color={night?'#91bbff':'#f2f7ff'} groundColor="#a7ac9e"/>
+    <directionalLight position={[250,450,320]} intensity={night?.65:1.75} color={night?'#8abaff':'#fff8e8'}/>
     <group name="causeway">
+      <Landmarks night={night} snow={season.name==='冬'}/>
       <Cruises night={night}/>
       <Batch geometry={shapes.box} items={banks.blocks} su/>
       <Batch geometry={shapes.box} items={banks.lights} lit/>
-      {Object.entries(banks.trees).map(([kind,items])=>items.length>0 &&
-        <Batch key={kind} geometry={shapes[kind]} items={items}/>)}
+      <TreeBatches groups={banks.trees} shapes={shapes}/>
       {bridges.map(({id,x,z,yaw,width,body,blocks,plaque,y})=>
         <group key={id} position={[x,0,z]} rotation-y={yaw}>
           <mesh geometry={body}><meshStandardMaterial onBeforeCompile={suFinish} map={shapes.stone} roughness={.94}/></mesh>
@@ -239,8 +315,7 @@ export function Causeway({season,night}){
       <group position-y={-deckOffset}>
         <mesh geometry={shapes.jindai}><meshStandardMaterial map={shapes.stone}/></mesh>
         <Batch geometry={shapes.box} items={detail.masonry} deck/>
-        <Batch geometry={shapes.trunk} items={detail.trunks}/>
-        <Batch geometry={shapes.leaf} items={detail.leaves}/>
+        <TreeBatches groups={detail.trees} shapes={shapes}/>
         <Batch geometry={shapes.box} items={detail.lights} lit/>
       </group>
     </group>

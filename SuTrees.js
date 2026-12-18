@@ -16,7 +16,7 @@ export function foliageGeometry(type){
       for(let k=1;k<=13;k++){
         const t=k/13;
         const tip=point(a,.21*(1-Math.exp(-t*6))+.044*Math.sin(phase+t*6),-t*h);
-        const width=point(a+1.4,.006,0);
+        const width=point(a+1.4,.0036,0);
         tri(last,tip,last.clone().add(width));
         tri(tip,last.clone().add(width),tip.clone().add(width));
         const side=point(a+k*2,.021,0);
@@ -41,7 +41,7 @@ export function foliageGeometry(type){
       }else{
         const slender=type==='lance';
         const end=p.clone().add(point(a,.115,slender?-.24:rng()*.23-.1));
-        const mid=p.clone().lerp(end,.48),w=point(a+1.57,slender?.037:.073,.022);
+        const mid=p.clone().lerp(end,.48),w=point(a+1.57,slender?.016:.055,.022);
         tri(p,mid.clone().add(w),end);
         tri(p,end,mid.clone().sub(w));
       }
@@ -54,22 +54,22 @@ export function foliageGeometry(type){
 }
 
 const palette={
-  春:[['#709840','#8daf49','#a4bd51'],['#df788b','#f393a1','#f8b6bc'],['#ffddd1','#f4bdb3','#ffe6da']],
+  春:[['#52734d','#6e904f','#90a85a'],['#d77491','#ed9fb1','#f2c1ca'],['#ffddd1','#f4bdb3','#ffe6da']],
   夏:[['#39713b','#558236','#729641'],['#315e37','#548342','#56763c'],['#306346','#457340','#697e35']],
   秋:[['#baa241','#b3a84d','#948c34'],['#b96a2f','#ce9537','#ad4830'],['#b1462d','#9b3828','#d87c38']]
 };
 
-export function plantSuTree(trees,season,x,z,outX,outZ,index){
+export function plantShoreTree(trees,season,x,z,outX,outZ,index,baseY=.92){
   const rng=stream(4381+Math.round(x*107+z*371));
   const range=(low,high)=>low+(high-low)*rng();
   const pick=list=>list[Math.floor(rng()*list.length)];
-  const kind=index%2===0?0:rng()<.69?1:2;
+  const kind=index%2===0?0:baseY>1||rng()<.69?1:2;
   const willow=kind===0,peach=kind===1;
   const winter=season.name==='冬',spring=season.name==='春';
-  const scale=range(.8,1.23),spread=range(.8,1.18);
+  const scale=range(.8,1.34)*(willow?1.14:1),spread=range(.78,1.41);
   const bark=pick(['#44372d','#604c3a','#4b4034','#554031']);
-  const lean=willow?range(.09,.72):range(-.12,.28);
-  const base=new Vector3(x,.92,z);
+  const lean=willow?range(-.08,.84):range(-.12,.28);
+  const base=new Vector3(x,baseY,z);
   const outward=new Vector3(outX,0,outZ);
   const grow=(p,a,r,y)=>p.clone().add(new Vector3(Math.cos(a)*r*spread,y,Math.sin(a)*r*spread).multiplyScalar(scale));
   function limb(a,b,r){
@@ -77,10 +77,10 @@ export function plantSuTree(trees,season,x,z,outX,outZ,index){
     trees.limbs.push([m.x,m.y,m.z,w,v.length()+w*.28,w,bark,
       -Math.atan2(Math.hypot(v.x,v.z),v.y),Math.atan2(-v.z,v.x)]);
   }
-  const height=willow?range(.93,1.68):peach?range(.35,.68):range(.72,1.13);
+  const height=willow?range(1.13,1.88):peach?range(.35,.68):range(.72,1.13);
   const knee=grow(base,rng()*6,.084,height*.48).addScaledVector(outward,lean*.26);
   const fork=grow(knee,rng()*6,.085,height*.52).addScaledVector(outward,lean*.48);
-  const girth=willow?range(.17,.265):peach?.101:.136;
+  const girth=willow?range(.117,.186):peach?.074:.118;
   // Quadratic trunk with a flared root and a gradual turn towards the water.
   let last=base;
   for(let i=1;i<=6;i++){
@@ -115,12 +115,12 @@ export function plantSuTree(trees,season,x,z,outX,outZ,index){
       }
       const colors=palette[season.name][kind];
       const color=colors[Math.floor(leaves()*colors.length)];
-      const size=scale*(willow?.88:peach?.46:.64)*(.75+leaves()*.52);
+      const size=scale*(willow?.74:peach?.57:.76)*(.75+leaves()*.52);
       const cluster=willow?trees.lance:spring?trees.blossom:trees.broad;
       cluster.push([end.x,end.y,end.z,size,size*(peach?.77:1),size,color,0,dir]);
       if(willow){
         const exposed=end.clone().sub(base).dot(outward)>.58;
-        const drop=(end.y-(exposed?.39:1.76))*(.48+leaves()*.51);
+        const drop=(end.y-(exposed?.39:baseY+.88))*(.48+leaves()*.51);
         if(drop>.32)trees.veil.push([end.x,end.y,end.z,scale,drop,scale,color,0,dir]);
       }else if(peach&&spring){
         const mid=origin.clone().lerp(end,.4);

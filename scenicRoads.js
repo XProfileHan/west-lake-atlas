@@ -30,9 +30,17 @@ for(const [,,,line] of overview) for(const p of line) junctions.add(key(p));
 // ground-level trail meshes. Keys are the source polylines' first vertices.
 const timberWalks=new Set(['456.28,345.52','470.18,398.08','488.31,476.87',
   '490.04,492.87','495.78,507.35','507.36,544.86','535.74,606.2']);
+// Bridge sections and their short links share the raised island deck.
+export const islandWalks=[];
 const connectors=new Set();
 for(const road of network){
   const [kind,name,,line]=road;
+  const [x,z]=line[0];
+  if(kind==='trail' && line.every(([u,v])=>u>553&&u<572&&v>457&&v<492) &&
+    (road[2] || (x>555 && z<488 && line.every(([u,v])=>u<568&&v<488)))){
+    islandWalks.push(line);
+    continue;
+  }
   if(kind==='trail' && timberWalks.has(key(line[0]))) continue;
   if(major(road)){
     scenic.push(road);

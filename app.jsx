@@ -1,3 +1,4 @@
+import {landmarkViews} from './Landmarks.jsx';
 import { FreeCamera } from './FreeCamera.jsx';
 import { spans } from './bridges.js';
 import React, { Component, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -25,7 +26,7 @@ function ProjectMarkers({ markerNodes, markers }) {
 
   const point = useMemo(() => new Vector3(), []);
   const positions = useMemo(() => markers.map(place =>
-    [place[0], place[3], ground(place[3],place[4])*verticalScale+5, place[4]]), [markers]);
+    [place[0], place[3], ground(place[3],place[4])*verticalScale+({leifeng:16,bao:15,huxin:7}[place[0]]??5), place[4]]), [markers]);
   useFrame(({ camera, size }) => {
     for (const [id,x,y,z] of positions) {
       const node = markerNodes.current.get(id);
@@ -97,7 +98,9 @@ function App({ elevationAvailable }) {
   };
   const choose = id => {
     const span=spans.find(item=>item.id===id);
-    if(!flat && (span || id==='broken')) inspect(span || 'bridge');
+    const focus=landmarkViews()[id];
+    if(!flat && focus) inspect({focus,portraitFit:id==='leifeng'?.7:id==='bao'?.58:1.15});
+    else if(!flat && (span || id==='broken')) inspect(span || 'bridge');
     else {setCloseUp(false);setPanel(true);}
     setSelected(id);
   };
@@ -122,7 +125,8 @@ function App({ elevationAvailable }) {
       <section className="map" aria-label="西湖交互地图">
         <MapBoundary fallback={fallback}>
           <Canvas orthographic frameloop="always" dpr={[1,1.75]} camera={{near:.1,far:3500,position:[520,765,1030]}}>
-            <color attach="background" args={[night?'#162739':'#c4c7a8']}/>
+            <color attach="background" args={[night?'#162739':'#dde4ee']}/>
+            <fogExp2 attach="fog" args={[night?'#18293f':'#c1cfde',.004]}/>
             <Landscape {...{image,season,night}}/>
             <Causeway {...{season,night}}/>
             <FreeCamera {...{command,closeUp}}/>

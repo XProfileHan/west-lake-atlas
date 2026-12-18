@@ -23,10 +23,10 @@ function outcrops() {
     for(let x=6;x<Math.min(width,800);x+=5){
       const y=mountainHeight(x,z);
       const band=Math.sin(x*.103+z*.071)+Math.cos(z*.18-x*.043);
-      if(y<7 || band<.28 || random()>.46) continue;
+      if(y<9 || band<.76 || random()>.28) continue;
       const dx=mountainHeight(x+2,z)-mountainHeight(x-2,z);
       const dz=mountainHeight(x,z+2)-mountainHeight(x,z-2);
-      if(Math.hypot(dx,dz)<2.85) continue;
+      if(Math.hypot(dx,dz)<3.3) continue;
       const angle=Math.atan2(-dz,dx);
       const count=3+Math.floor(random()*5);
       for(let i=0;i<count;i++){
@@ -34,8 +34,8 @@ function outcrops() {
         const px=x+Math.sin(angle)*along+random()-.5;
         const pz=z+Math.cos(angle)*along+random()-.5;
         const py=mountainHeight(px,pz);
-        if(py<4) continue;
-        const size=.38+random()**2*1.56;
+        if(py<4||Math.hypot(px-593,pz-130)<6||Math.hypot(px-613,pz-590)<10) continue;
+        const size=.3+random()**2*.98;
         stones.push({px,py,pz,angle:angle+random()*.4,size,tone:.58+random()*.52});
       }
     }
@@ -43,7 +43,7 @@ function outcrops() {
   return stones;
 }
 
-export function Rocks({snow}){
+export function Rocks({snow,mist}){
   const ref=useRef();
   const stones=useMemo(outcrops,[]);
   const geometry=useMemo(()=>{
@@ -73,7 +73,7 @@ export function Rocks({snow}){
     ref.current.computeBoundingSphere();
   },[stones,snow]);
   return <instancedMesh ref={ref} args={[geometry,undefined,stones.length]}>
-    <meshStandardMaterial flatShading roughness={.96}/>
+    <meshStandardMaterial onBeforeCompile={mist} flatShading roughness={.96}/>
   </instancedMesh>;
 }
 
@@ -88,7 +88,7 @@ export const mountainShader=`
     float grit=noiseAt(uv*.048);
     float facing=max(0.,dot(n,normalize(vec3(-.54,.73,.44))));
     float roughness=.42*broad+.34*detail+.18*grit+.06*grain;
-    float cliff=1.-smoothstep(.55,.85,n.y+.39*(detail-.5)+.18*(grit-.5));
+    float cliff=1.-smoothstep(.34,.64,n.y+.39*(detail-.5)+.18*(grit-.5));
     float strata=sin(p.y*1.42+p.x*.47+4.*detail+2.*broad);
     vec3 stone=mix(vec3(.115,.104,.083),vec3(.41,.365,.285),roughness);
     stone*=.92+.08*strata;
@@ -97,6 +97,11 @@ export const mountainShader=`
     vec3 slopeColor=mix(cover,stone,cliff);
     slopeColor*=.45+.76*facing;
     float amount=smoothstep(1.6,9.,p.y)*(1.-smoothstep(765.,815.,p.x));
-    return mix(base,slopeColor,amount);
+    float garden=1.-smoothstep(695.,798.,p.x);
+    vec3 meadow=mix(forest*vec3(.74,.81,.82),vec3(.38,.40,.29),roughness*.76);
+    meadow*=.8+.35*detail+.16*grain;
+    meadow=mix(meadow,vec3(.68,.75,.79),snow*.9);
+    vec3 plain=mix(base*vec3(.78,.81,.89),meadow,.39+.56*garden);
+    return mix(plain,slopeColor,amount);
   }
 `;

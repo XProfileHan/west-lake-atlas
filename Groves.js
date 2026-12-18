@@ -1,0 +1,375 @@
+import {BufferGeometry,Float32BufferAttribute,Vector3} from 'three';
+import roads,{islandWalks} from './scenicRoads.js';
+
+export function randomStream(seed){
+  return ()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+}
+
+// Fan blades, lobed leaves and long paired needles share one cluster per species.
+export function cluster(kind){
+  const vertices=[],rng=randomStream(1907);
+  const tri=(a,b,c)=>vertices.push(...a.toArray(),...b.toArray(),...c.toArray());
+  const pine=kind==='pine';
+  for(let i=0;i<(pine?72:kind==='maple'?24:35);i++){
+    const a=2.4*i,r=Math.sqrt(rng())*.49;
+    const o=new Vector3(Math.cos(a)*r,(rng()-.4)*Math.sqrt(.26-r*r),Math.sin(a)*r);
+    const blade=(t,size)=>o.clone().add(new Vector3(Math.cos(a+t)*size,
+      size*(Math.sin(a*6+t)*.54+(pine?.62:-.25)),Math.sin(a+t)*size));
+    if(pine){
+      for(const t of [-.3,.3])tri(o,blade(t,.16),blade(t+.34,.108));
+    }else if(kind==='maple'){
+      for(let k=-2;k<=2;k++){
+        const t=k*.79,tip=blade(t,.147-Math.abs(k)*.018);
+        tri(o,blade(t-.39,.054),tip);
+        tri(o,tip,blade(t+.39,.054));
+      }
+    }else{
+      for(let k=-3;k<3;k++){
+        const fan=j=>blade(j*.33,j===0?.102:.134);
+        tri(o,fan(k),fan(k+1));
+      }
+    }
+  }
+  const g=new BufferGeometry();
+  g.setAttribute('position',new Float32BufferAttribute(vertices,3));
+  g.computeVertexNormals();
+  return g;
+}
+
+// Landscape compositions, not a survey of individual trees.
+const plots=[
+  [512,357,5.4,5.1,12,'pine'],[549,361,5.7,4.4,9,'maple'],
+  [557,475,23,25,105,'maple'],
+  // x, z, radii, target count, dominant species
+  [613,590,21,16,60,'pine'],[593,130,15,11,25,'pine'],
+  [517,270,31,19,58,'ginkgo'],[543,254,15,12,16,'maple'],
+  [426,289,26,33,48,'maple'],[398,328,19,25,28,'maple'],
+  [472,559,32,27,46,'maple'],[451,526,19,19,18,'pine'],
+  [614,149,56,14,44,'pine'],[541,178,44,20,34,'pine'],
+  [299,308,65,27,55,'pine'],[571,619,26,16,24,'pine'],
+  [695,493,14,44,38,'ginkgo']
+];
+
+export function planting(terrain,mask){
+  const sites=[];
+  const canvas=document.createElement('canvas');
+  const {width,height}=mask;
+  canvas.width=width;canvas.height=height;
+  const ctx=canvas.getContext('2d');
+  ctx.drawImage(mask,0,0);
+  const shore=ctx.getImageData(0,0,width,height).data;
+  ctx.scale(2,2);
+  ctx.lineCap='round';
+  ctx.strokeStyle='white';
+  for(const [kind,,,line] of roads){
+    ctx.beginPath();
+    ctx.lineWidth=['main','yang','split','local','arterial'].includes(kind)?4.7:2.1;
+    for(const [x,z] of line)ctx.lineTo(x,z);
+    if(line[0][0]>500&&line[0][0]<581&&line[0][1]>346&&line[0][1]<500)ctx.lineWidth=1.25;
+    ctx.stroke();
+  }
+  for(const line of islandWalks){
+    ctx.beginPath();
+    ctx.lineWidth=1.55;
+    for(const [x,z] of line)ctx.lineTo(x,z);
+    ctx.stroke();
+  }
+  const pixels=ctx.getImageData(0,0,width,height).data;
+  const vertices=terrain.attributes.position;
+  const {widthSegments}=terrain.parameters;
+  const stride=widthSegments+1,step=terrain.parameters.width/widthSegments;
+  function ground(x,z){
+    const u=x/step,v=z/step,i=Math.floor(u),j=Math.floor(v);
+    const a=u-i,b=v-j,id=j*stride+i;
+    const h=offset=>vertices.getY(id+offset);
+    return a+b<=1?h(0)*(1-a-b)+h(1)*a+h(stride)*b:
+      h(stride+1)*(a+b-1)+h(1)*(1-b)+h(stride)*(1-a);
+  }
+  for(const [cx,cz,rx,rz,count,kind] of plots){
+    const rng=randomStream(1839+cx*1201+cz*983);
+    const island=cz===357||cz===361||cz===475;
+    let planted=0;
+    for(let i=0;i<count*14&&planted<count;i++){
+      const angle=rng()*Math.PI*2,r=Math.sqrt(rng());
+      const x=cx+Math.cos(angle)*rx*r,z=cz+Math.sin(angle)*rz*r;
+      const pixel=4*(Math.round(z*2)*width+Math.round(x*2))+1;
+      if(island?shore[pixel]>125||pixels[pixel]>200: pixels[pixel]>119)continue;
+      if(x>500&&x<582&&z>346&&z<502){
+        if([[548.8,360.9],[509.9,355.4],[515,358.6],[560.7,477.7],[564.8,468.5],
+          [542.7,468.7],[566.7,495.2],[570.8,461.3]].some(([a,b])=>Math.hypot(x-a,z-b)<2.7))continue;
+      }
+      if(cz===361 && ((Math.abs(x-549.5)<2.55&&z>360)||(x>549&&Math.abs(z-361)<1.1)))continue;
+      if(cz===357 && ((x>508&&x<516&&z>353&&z<360.6)||(x>511&&x<515&&z>=360)))continue;
+      if(cz===475 && (x>575&&Math.abs(z-479)<1.4||z>492&&Math.abs(x-566.7)<3))continue;
+      if(sites.some(p=>(x-p.x)**2+(z-p.z)**2<(island?2.7:9)))continue;
+      if(z<590&&z>573&&Math.abs(x-613-(590-z)*.515)<2.35)continue;
+      if(Math.hypot(x-593,z-130)<6||Math.hypot(x-613,z-590)<9||Math.hypot(x-638,z-168)<12)continue;
+      const y=ground(x,z);
+      sites.push({x,y,z,island,kind:rng()<.82?kind:kind==='pine'?'maple':'pine',seed:Math.floor(rng()*1e8)});
+      planted++;
+    }
+  }
+  // Plant on the same graded surface as the roads. Masking the final
+  // position (after jitter) keeps roots on land and out of the carriageway.
+  const forest=[],rng=randomStream(2087);
+  function plant(x,z,shrub){
+    const pixel=4*(Math.round(z*2)*width+Math.round(x*2))+1;
+    const coast=shore[pixel];
+    if(coast>(shrub?125:121)||pixels[pixel]>(shrub?126:122))return;
+    if(x>500&&x<582&&z>346&&z<502)return; // individually landscaped islands
+    const tower=Math.hypot(x-613,z-590);
+    if(tower<7.1||Math.hypot(x-593,z-130)<4.9||Math.hypot(x-638,z-168)<12)return;
+    const y=ground(x,z);
+    const edge=Math.min(1,(x-57)/84,(z-37)/65,(761-z)/58,(807-x)/69);
+    const stand=Math.sin(x*.089+Math.cos(z*.174))+Math.cos(z*.094+x*.035);
+    const hill=y>4.2 && (x<714||z>590);
+    const grove=tower<34||Math.hypot(x-593,z-130)<21;
+    const bank=coast>48;
+    const probability=shrub?(coast>101?.93:grove?.56:bank?.37:.042):
+      hill||grove?.99:bank?.71:Math.max(.045,.36+stand*.24)*(x>705?.24:1);
+    if(rng()>edge*probability||edge<.03)return;
+    const size=(.75+rng()*.47+stand*.068);
+    let height=shrub?(.59+rng()*1.14):size*(hill||grove?4.62:4.33);
+    if(tower<24){
+      // Keep the lower eaves above the canopy on the north-facing slope.
+      const clearance=Math.abs(x-613-(590-z)*.48);
+      height=Math.min(height,Math.max(1.9,11.34-y+Math.max(0,clearance-3)*.42));
+    }
+    const breadth=shrub?1.2+height*.9:height*(.93+rng()*.53);
+    const species=Math.max(0,Math.min(.999,rng()*.83+.08+stand*.105));
+    forest.push({x,y,z,height,width:breadth,species,seed:rng(),shrub});
+  }
+  for(const [step,shrub] of [[2.78,false],[1.59,true]]){
+    for(let z=14;z<790;z+=step)for(let x=19;x<806;x+=step){
+      plant(x+step*rng(),z+step*rng(),shrub);
+    }
+  }
+  // Lower mid-storey at the edge of the Leifeng terrace.
+  for(let i=0;i<75;i++){
+    const a=-Math.PI+rng()*Math.PI,r=9.4+rng()*4.8;
+    const x=613+Math.cos(a)*r,z=590+Math.sin(a)*r,y=ground(x,z);
+    if(pixels[4*(Math.round(z*2)*width+Math.round(x*2))+1]>122)continue;
+    forest.push({x,y,z,height:Math.max(2.4,11.8+rng()*1.76-y),width:3.2+rng()*2.3,
+      species:rng()*.75,seed:rng(),shrub:false});
+  }
+  return {sites,forest};
+}
+
+
+// Older camphors at the bridge approaches have exposed forks and spreading
+// lateral branches. Follow the same embankment centreline as the pavements.
+export function bridgeGroves(sections){
+  const limbs=[],sprays=[],rng=randomStream(1946),detail=randomStream(2418);
+  function limb(a,b,r){
+    const [x,y,z]=a,dx=b[0]-x,dy=b[1]-y,dz=b[2]-z;
+    limbs.push([x+dx*.5,y+dy*.5,z+dz*.5,r,Math.hypot(dx,dy,dz)+r*.52,r,
+      '#463f38',-Math.atan2(Math.hypot(dx,dz),dy),Math.atan2(-dz,dx)]);
+  }
+  function canopy([x,y,z],w,h,species){
+    const seed=rng();
+    // Break up the rim of the crown with smaller, uneven tufts.
+    const add=(x,y,z,w,h,s)=>sprays.push({x,y:y-h*.46,z,height:h,width:w,
+      species:Math.min(.99,species+.16*(s-.5)),seed:s,shrub:true,spray:true});
+    add(x,y,z,w,h,seed);
+    if(h<.49)return;
+    for(let i=0;i<5;i++){
+      const a=seed*6.28+i*2.4;
+      add(x+Math.cos(a)*w*.38,y+(detail()-.44)*h*.91,z+Math.sin(a)*w*.38,
+        w*(.29+.37*detail()),h*(.25+.35*detail()),detail());
+    }
+  }
+  function camphor(root,size,angle){
+    const grow=([x,y,z],a,d,rise)=>[x+d*Math.cos(a)*size,y+rise*size,z+d*Math.sin(a)*size];
+    const base=grow(root,angle,.1+rng()*.25,.54+rng()*.28);
+    const fork=grow(base,angle+.74,.35*rng(),.44+rng()*.62);
+    limb(root,base,.158*size);
+    limb(base,fork,.113*size);
+    const species=.16+rng()*.43;
+    for(let j=0;j<6;j++){
+      const a=j*2.4+angle+rng()*.66;
+      const start=j===1?base:fork;
+      const bend=grow(start,a,.33+rng()*.89,.19+rng()*.87);
+      const stem=grow(bend,a+rng()-.5,.43+rng()*.66,.35+rng());
+      limb(start,bend,.064*size);
+      limb(bend,stem,.042*size);
+      if(j%2===1)canopy(bend,1.37*size,1.02*size,species);
+      if(j%2===0){
+        const low=grow(bend,a+.93,.69+detail(),.18+detail()*.32);
+        limb(bend,low,.025*size);
+        const end=grow(low,a+.44,.53,.24);
+        limb(low,end,.017*size);
+        sprays.push({x:end[0],y:end[1]-.84,z:end[2],height:1.8*size,width:2.54*size,
+          species,seed:detail(),shrub:true,spray:true});
+      }
+      for(let k=-1;k<=1;k++){
+        const b=a+k*1.07;
+        const tip=grow(stem,b,.5+rng()*.55,.16+rng()*.78);
+        limb(stem,tip,.036*size);
+        for(let t=-1;t<=1;t+=2){
+          const end=grow(tip,b+t,.32+rng()*.41,rng()*.54);
+          limb(tip,end,.017*size);
+          canopy(end,(.89+rng()*.84)*size,(.46+rng()*.56)*size,species+.15*rng());
+          const twig=grow(end,b+t*.6,.25+rng()*.49,.18+rng()*.45);
+          limb(end,twig,.009*size);
+          canopy(twig,.36+rng()*.56,.27+rng()*.45,species+.28*rng());
+        }
+      }
+    }
+  }
+  sections.forEach((line,i)=>{
+    for(let j=1;j<line.length;j++){
+      if((i===0&&j===1)||(i===sections.length-1&&j===line.length-1))continue;
+      const [x,z]=line[j-1],u=line[j][0]-x,v=line[j][1]-z;
+      const length=Math.hypot(u,v),angle=Math.atan2(v,u);
+      const position=(s,t,r,h)=>[x+(u*t-v*r*s)/length,h,z+(v*t+u*r*s)/length];
+      for(const s of [-1,1]){
+        const start=j===1,end=j===line.length-1;
+        const mature=t=>camphor(position(s,t,1.35,.93),.78+rng()*.63,angle+s*1.57);
+        if(start)mature(.46+rng()*1.25);
+        if(end)mature(length-.46-rng()*1.25);
+        for(const distance of [1.8,3.5]){
+          if(start)canopy(position(s,distance,1.35,1.79),3.05,2.24,.12+rng()*.4);
+          if(end)canopy(position(s,length-distance,1.35,1.79),3.05,2.24,.12+rng()*.4);
+        }
+        for(let t=6+rng()*5;t<length-5;t+=8+rng()*8)mature(t);
+        for(let t=.18;t<length;t+=.34+rng()*.68){
+          const approach=Math.min(start?t:99,end?length-t:99);
+          if(approach>4&&rng()<.62)continue;
+          const h=.39+rng()*(approach<4?1.53:.56);
+          if(approach<4&&s!==(i===0?1:-1)){
+            canopy(position(s,t,1.79,1.02),1.81,1.18+rng()*.48,.21+rng()*.48);
+            canopy(position(s,t,2.02,.69),1.36,.81+rng()*.39,.33+rng()*.42);
+          }
+          canopy(position(s,t,1.45,.93+h*.35),.83+rng()*.88,h,rng()*.67);
+        }
+      }
+    }
+  });
+  return {limbs,sprays};
+}
+
+const colors={
+  pine:['#48634a','#3c5947','#445843','#344e47'],
+  maple:['#829256','#507346','#b45635'],
+  ginkgo:['#99ae63','#648343','#dbac44']
+};
+export function growGroves(sites,season){
+  const groups={limbs:[],pine:[],maple:[],ginkgo:[]};
+  const time='春夏秋冬'.indexOf(season.name);
+  for(const {x,y,z,kind,seed,island} of sites){
+    const rand=randomStream(seed),pine=kind==='pine',maple=kind==='maple';
+    const height=(island?.64:1)*(pine?4.9:maple?2.85:5.6)*(.73+.53*rand());
+    const breadth=(island?.61:1)*(maple?1.8:pine?1.65:1.34)*(.68+.64*rand());
+    const phase=rand()*6.28;
+    const bark=pine?'#543f30':maple?'#483731':'#655640';
+    const tint=time===2&&!pine&&rand()<.36?(maple?'#e87021':'#ffdb41'):colors[kind][time];
+    const move=(v,a,d,h)=>new Vector3(v.x+d*Math.cos(a),v.y+h,v.z+d*Math.sin(a));
+    function branch(a,b,w){
+      const v=b.clone().sub(a),p=a.clone().lerp(b,.5);
+      groups.limbs.push([p.x,p.y,p.z,w,v.length()+w*.6,w,bark,
+        -Math.atan2(Math.hypot(v.x,v.z),v.y),Math.atan2(-v.z,v.x)]);
+    }
+    const root=new Vector3(x,y-.14,z);
+    const fork=move(root,phase,pine?.36:.14,height*(maple?.29:.38));
+    branch(root,fork,.157);
+    for(let k=0;k<5;k++){
+      const foot=move(root,k*1.257+phase,.32,.09);
+      branch(foot,root.clone().lerp(fork,.23),.068);
+    }
+    let stem=fork;
+    const tiers=maple?6:10;
+    for(let i=0;i<tiers;i++){
+      const t=i/tiers,a=phase+i*2.4+rand()*.66;
+      if(!maple){
+        const next=move(stem,a,pine?rand()*.24:.038,height*(.032+rand()*.056));
+        branch(stem,next,.125*(1-.8*t));
+        stem=next;
+      }
+      const origin=maple?fork:stem;
+      const reach=breadth*(.73+rand()*.32)*(maple?1:1-.72*t);
+      const elbow=move(origin,a,reach*.56,maple?height*(.21+rand()*.26):pine?rand()*.53-.23:.47);
+      branch(origin,elbow,maple?.091:.057);
+      for(const sign of [-1,1]){
+        const end=move(elbow,a+sign*.55,reach*.56,maple?rand()*.94:pine?rand()*.47:.42+rand()*.45);
+        branch(elbow,end,.034);
+        const size=(island?.78:1)*(maple?1.74:pine?1.8:1.45)*(.79+rand()*.36)*(maple?1:1-.32*t);
+        if(!pine&&time===3){
+          branch(end,move(end,a+sign,.24,.35),.014);
+          continue;
+        }
+        groups[kind].push([end.x,end.y,end.z,size,size*(pine?.5:maple?.68:1.13),size,tint,0,a]);
+        if(pine&&time===3)groups.pine.push([end.x,end.y+.15,end.z,size*.83,.18,size*.83,'#dbe4df',0,a]);
+      }
+    }
+  }
+  return groups;
+}
+
+
+// Terrain-space canopy and contact occlusion. Red stores year-round shade,
+// green stores deciduous shade, attenuated when the crowns are bare.
+export function treeShade(sites,forest){
+  const canvas=document.createElement('canvas');
+  canvas.width=2200;canvas.height=1600;
+  const ctx=canvas.getContext('2d');
+  ctx.scale(2,2);
+  ctx.fillStyle='black';ctx.fillRect(0,0,1100,800);
+  ctx.globalCompositeOperation='lighter';
+  function spot(x,z,r,color){
+    const grad=ctx.createRadialGradient(x,z,0,x,z,r);
+    grad.addColorStop(0,color);
+    grad.addColorStop(1,'transparent');
+    ctx.fillStyle=grad;ctx.fillRect(x-r,z-r,2*r,2*r);
+  }
+  // Reuse two soft stamps instead of rasterising gradients for each tree.
+  const stamps=['#a80000','#00a800'].map(color=>{
+    const stamp=document.createElement('canvas');
+    stamp.width=stamp.height=32;
+    const brush=stamp.getContext('2d');
+    const grad=brush.createRadialGradient(16,16,0,16,16,16);
+    grad.addColorStop(0,color);
+    grad.addColorStop(1,'transparent');
+    brush.fillStyle=grad;
+    brush.fillRect(0,0,32,32);
+    return stamp;
+  });
+  for(const {x,z,width,height,species} of forest){
+    const r=width*.72,offset=height*.17;
+    ctx.drawImage(stamps[+(species>.59)],x-r-offset,z-r-offset,2*r,2*r);
+  }
+  for(const {x,z,kind,seed} of sites){
+    const rand=randomStream(seed);
+    spot(x,z,1,'#ec0000');
+    const offset=kind==='maple'?.72:1.23;
+    for(let i=0;i<9;i++){
+      spot(x-offset+rand()*2.6-1.3,z-offset+rand()*2.6-1.3,1.25+rand(),
+        kind==='pine'?'#480000':'#004800');
+    }
+  }
+  return canvas;
+}
+// The mask's green channel stores distance to water. Sample its land edge
+// for low stones and grass without adding a second, displaced shoreline.
+export function islandEdges(mask,season){
+  const groups={stones:[],rushes:[]},rng=randomStream(318);
+  const frost=season.name==='冬',autumn=season.name==='秋';
+  const stone=['#807c68','#777960','#555c49','#998d75'];
+  const grass=autumn?['#b8893f','#a7904e']:['#687e36','#91a548'];
+  const ctx=mask.getContext('2d');
+  const landings=[[550,366],[553,361],[517,359],[578,479],[553,453],[539,479],[554,490],[562,458],[571,481]];
+  for(const [x0,z0,w,h] of [[504,349,16,16],[541,354,16,14],[534,448,47,52]]){
+    const field=ctx.getImageData(x0*2,z0*2,w*2,h*2).data;
+    for(let i=0;i<field.length;i+=4){
+      if(field[i+1]<124||field[i+1]>=128)continue;
+      const x=x0+((i/4)%(w*2)+rng())*.5,z=z0+(Math.floor(i/(w*8))+rng())*.5;
+      if(landings.some(([u,v])=>Math.hypot(x-u,z-v)<1.38))continue;
+      const t=rng();
+      groups.stones.push([x,.02,z,.23+t*.23,.105+t*.121,.23+rng()*.24,
+        frost&&t>.48?'#c6cfcb':stone[Math.floor(4*rng())],rng()*.4,rng()*6.28]);
+      if(!frost&&rng()<.34){
+        groups.rushes.push([x,.12,z,.44,.5+rng()*.42,.38,grass[+(rng()<.5)],0,rng()*6.28]);
+      }
+    }
+  }
+  return groups;
+}
