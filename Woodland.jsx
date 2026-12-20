@@ -2,6 +2,7 @@ import React,{useEffect,useMemo,useRef} from 'react';
 import {useFrame} from '@react-three/fiber';
 import {CanvasTexture,Color,DoubleSide,Float32BufferAttribute,InstancedBufferAttribute,InstancedBufferGeometry,PlaneGeometry} from 'three';
 import {mistShader} from './Atmosphere.jsx';
+import {lightingShader} from './timeOfDay.js';
 import {randomStream} from './Groves.js';
 
 // Each tile is a mass of overlapping leaf sprays. Bake local occlusion and
@@ -101,7 +102,7 @@ function trunks(trees){
 }
 
 const fog=()=>({fogDensity:{value:0},fogColor:{value:new Color()}});
-export function Woodland({trees,season,night,waves,mist}){
+export function Woodland({trees,season,period,daylight,waves,mist}){
   const atlas=useMemo(foliageAtlas,[]);
   const trunksRef=useRef();
   useFrame(({camera})=>{
@@ -109,19 +110,20 @@ export function Woodland({trees,season,night,waves,mist}){
   },-1);
   const foliage=useMemo(()=>crowns(trees),[trees]);
   const stems=useMemo(()=>trunks(trees),[trees]);
-  const uniforms=useMemo(()=>({...fog(),waves,dark:{value:Number(night)},atlas:{value:atlas},winter:{value:Number(season.name==='冬')},
-    light:{value:new Color(night?'#556d8e':'#ffffff')},
-    colors:{value:tints[season.name].map(c=>new Color(c))}}),[atlas,season,night,waves]);
+  const bark=useMemo(()=>new Color('#463d34').multiply(period.landLight),[period]);
+  const uniforms=useMemo(()=>({...fog(),waves,daylight,atlas:{value:atlas},winter:{value:Number(season.name==='冬')},
+    colors:{value:tints[season.name].map(c=>new Color(c))}}),[atlas,season,daylight,waves]);
   useEffect(()=>()=>atlas.dispose(),[atlas]);
   return <>
     <mesh ref={trunksRef} geometry={stems} frustumCulled={false}>
-      <meshBasicMaterial color={night?'#13191d':'#463d34'} side={DoubleSide} onBeforeCompile={shader=>{stemShader(shader);mist(shader)}}/>
+      <meshBasicMaterial color={bark} side={DoubleSide} onBeforeCompile={shader=>{stemShader(shader);mist(shader)}}/>
     </mesh>
     <mesh geometry={foliage} frustumCulled={false}>
       <shaderMaterial uniforms={uniforms} side={DoubleSide} fog vertexShader={`
         attribute vec3 center,tone;
         attribute vec4 shape;
-        uniform vec3 colors[5],light;
+        ${lightingShader}
+        uniform vec3 colors[5];
         uniform float winter;
         varying vec2 leaf;
         varying vec3 tint;
@@ -141,6 +143,9 @@ export function Woodland({trees,season,night,waves,mist}){
           world=center+vec3(0.,offset.y,0.);
           leaf=(uv+vec2(mod(shape.w,2.),floor(shape.w*.5)))*.5;
           float n=tone.x*3.999;
+          vec2 sunAxis=(mat3(viewMatrix)*daylight.sun).xy;
+          float rim=max(0.,dot(position.xy,sunAxis));
+          vec3 light=daylight.landLight+daylight.sunlight*(rim*daylight.lowSun*.94);
           tint=mix(colors[int(n)],colors[int(n)+1],fract(n))*tone.y*light;
           porosity=max(0.,tone.z-1.);
           tint*=mix(1.,.84,min(tone.z,1.));
@@ -148,8 +153,7 @@ export function Woodland({trees,season,night,waves,mist}){
         }
       `} fragmentShader={`
         uniform sampler2D atlas,waves;
-        uniform float dark;
-        uniform vec3 light;
+        ${lightingShader}
         varying vec2 leaf;
         varying vec3 tint;
         varying float frost,porosity;
@@ -166,8 +170,8 @@ export function Woodland({trees,season,night,waves,mist}){
           float edge=smoothstep(.18,.51,length(fract(leaf*2.)-.5));
           if(grain<porosity*(.045+edge*.55))discard;
           d*=.82+.36*grain;
-          vec3 color=tint*(.095+2.47*d*d)+light*vec3(.007,.011,.014);
-          color=mix(color,light*vec3(.85,.90,.93),frost*smoothstep(.56,.94,d));
+          vec3 color=tint*(.095+2.47*d*d)+daylight.landLight*vec3(.007,.011,.014);
+          color=mix(color,daylight.landLight*vec3(.85,.90,.93),frost*smoothstep(.56,.94,d));
           gl_FragColor=vec4(valleyMist(color,world),1.);
           #include <colorspace_fragment>
           #include <fog_fragment>

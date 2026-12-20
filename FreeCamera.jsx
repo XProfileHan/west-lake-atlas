@@ -2,7 +2,7 @@ import { useMapInput } from './mapInput.js';
 import React, { useEffect, useLayoutEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { PerspectiveCamera } from '@react-three/drei';
-import { MathUtils, Vector3 } from 'three';
+import { MathUtils, Spherical, Vector3 } from 'three';
 import { ground } from './terrain.js';
 
 function place(camera, view) {
@@ -39,6 +39,41 @@ function zoom(camera,factor){
   camera.updateProjectionMatrix();
 }
 
+const shortestTurn=angle=>Math.atan2(Math.sin(angle),Math.cos(angle));
+
+function approach(camera,view){
+  const target=new Vector3().fromArray(view.focus);
+  const start=new Spherical().setFromVector3(camera.position.clone().sub(target));
+  const {x:pitch,y:yaw}=camera.rotation;
+  const lens=camera.zoom;
+  const endCamera=camera.clone();
+  place(endCamera,view);
+  const distance=camera.position.distanceTo(endCamera.position);
+  const end=new Spherical().setFromVector3(endCamera.position.sub(target));
+  const turn=shortestTurn(end.theta-start.theta);
+  const duration=MathUtils.clamp(600+220*Math.log1p(distance),650,2200);
+  const lift=Math.min(.48,distance/300);
+  const radius=Math.max(.1,start.radius);
+  let began;
+  return now=>{
+    began??=now;
+    const t=MathUtils.smootherstep(now-began,0,duration);
+    // Shrinking the radius geometrically keeps the last metres unhurried.
+    const r=radius*Math.pow(end.radius/radius,t);
+    const theta=start.theta+turn*t;
+    const phi=Math.max(.02,MathUtils.lerp(start.phi,end.phi,t)-lift*4*t*(1-t));
+    camera.position.setFromSphericalCoords(r,phi,theta).add(target);
+    const look=MathUtils.smoothstep(t,0,.5);
+    camera.rotation.set(
+      MathUtils.lerp(pitch,phi-Math.PI/2,look),
+      yaw+shortestTurn(start.theta-yaw)*look+turn*t,0,'YXZ'
+    );
+    camera.zoom=MathUtils.lerp(lens,endCamera.zoom,t);
+    camera.updateProjectionMatrix();
+    return t===1;
+  };
+}
+
 export function FreeCamera({closeUp,command}){
   const ref=useRef();
   useMapInput(ref,closeUp,command);
@@ -46,12 +81,17 @@ export function FreeCamera({closeUp,command}){
   const taps=useRef(new Set());
   const keys=useRef(new Set());
   const direction=useRef(new Vector3());
+  const flight=useRef(null);
   useLayoutEffect(()=>{
     const camera=ref.current;
     camera.aspect=canvas.clientWidth/canvas.clientHeight;
-    place(camera,closeUp);
+    flight.current=null;
+    if(closeUp?.scenic && !window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+      flight.current=approach(camera,closeUp);
+    }else place(camera,closeUp);
   },[closeUp,canvas]);
   useEffect(()=>{
+    if(command.action)flight.current=null;
     if(command.action==='reset') place(ref.current,null);
     if(command.action==='in'||command.action==='out') zoom(ref.current,command.action==='in'?1.25:.8);
   },[command]);
@@ -59,6 +99,7 @@ export function FreeCamera({closeUp,command}){
     const camera=ref.current;
 
     const active=keys.current;
+    const interrupt=()=>{flight.current=null;};
     const reset=()=>{active.clear();taps.current.clear();};
     function down(event){
       if(event.ctrlKey||event.metaKey||event.altKey||event.target.closest('select,input,textarea')) return;
@@ -68,6 +109,7 @@ export function FreeCamera({closeUp,command}){
       }
     }
     const listeners=[
+      [canvas,'pointerdown',interrupt],[canvas,'wheel',interrupt],
       [window,'keydown',down],[window,'keyup',e=>active.delete(e.code)],[window,'blur',reset]
     ];
     for(const [target,type,fn] of listeners) target.addEventListener(type,fn,{passive:false});
@@ -85,6 +127,8 @@ export function FreeCamera({closeUp,command}){
     travel.applyQuaternion(camera.quaternion);
     travel.y+=pressed('KeyE')-pressed('KeyQ');
     taps.current.clear();
+    if(travel.lengthSq()>0)flight.current=null;
+    if(flight.current?.(performance.now()))flight.current=null;
     const pos=camera.position;
     pos.addScaledVector(travel.normalize(),speed*Math.min(dt,.09));
     pos.y=MathUtils.clamp(pos.y,ground(pos.x,pos.z)*.34+.65,4500);

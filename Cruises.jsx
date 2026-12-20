@@ -18,18 +18,20 @@ const box=new BoxGeometry(),ball=new SphereGeometry(1,12,8);
 const vector=p=>new Vector3(...p);
 
 // Bake the hull, curved eaves, latticework and figurehead into one draw per boat.
-function vessel(id,night){
-  const positions=[],colors=[],indices=[];
+function vessel(id){
+  const positions=[],colors=[],emission=[],indices=[];
   const gold='#ce8f32',wood=id===1?'#512e24':'#852e19',edge='#ffca61';
   const tile=['#bd6b12','#594337','#20504c'][id];
-  const glass=night?'#ffd28a':'#284146',lamp=night?'#fff7bb':'#df4622';
-  function vertex(x,y,z,c){
+  const glass='#284146',lamp='#df4622';
+  function vertex(x,y,z,c,glow=0){
     positions.push(x,y,z);
     colors.push(c.r,c.g,c.b);
+    emission.push(glow);
   }
   function add(g,tint,x=0,y=0,z=0,w=1,h=1,d=1){
     const c=new Color(tint),a=g.attributes.position,start=positions.length/3;
-    for(let i=0;i<a.count;i++)vertex(x+w*a.getX(i),y+h*a.getY(i),z+d*a.getZ(i),c);
+    const glow=tint===lamp ? 1.25 : tint===glass ? .8 : 0;
+    for(let i=0;i<a.count;i++)vertex(x+w*a.getX(i),y+h*a.getY(i),z+d*a.getZ(i),c,glow);
     for(const i of g.index.array)indices.push(start+i);
   }
   const block=(...args)=>add(box,...args);
@@ -147,15 +149,23 @@ function vessel(id,night){
   const g=new BufferGeometry();
   g.setAttribute('position',new Float32BufferAttribute(positions,3));
   g.setAttribute('color',new Float32BufferAttribute(colors,3));
+  g.setAttribute('glow',new Float32BufferAttribute(emission,1));
   g.setIndex(indices);
   g.computeVertexNormals();
   return g;
 }
 
-function Boat({id,night}){
+function cabinLights(shader){
+  shader.vertexShader='attribute float glow; varying float lampPower;\n'+shader.vertexShader.replace(
+    '#include <begin_vertex>','#include <begin_vertex>\n lampPower=glow;');
+  shader.fragmentShader='varying float lampPower;\n'+shader.fragmentShader.replace(
+    '#include <emissivemap_fragment>','totalEmissiveRadiance*=lampPower;');
+}
+
+function Boat({id,lamps}){
   const [name,route,offset]=fleet[id];
   const group=useRef(),wake=useRef();
-  const geometry=useMemo(()=>vessel(id,night),[id,night]);
+  const geometry=useMemo(()=>vessel(id),[id]);
   const uniforms=useMemo(()=>({time:{value:0}}),[]);
   const tangent=useMemo(()=>new Vector3(),[]);
   useFrame(({clock})=>{
@@ -183,11 +193,7 @@ function Boat({id,night}){
   return <group ref={group} name={name}>
     <mesh geometry={geometry}>
       <meshStandardMaterial vertexColors flatShading side={DoubleSide} roughness={.68}
-        emissive={night?'#ffac55':'#000000'} emissiveIntensity={night?.22:0}
-        onBeforeCompile={shader=>{
-          shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',
-            'totalEmissiveRadiance *= diffuseColor.rgb * (diffuseColor.r>.85 ? 6. : .42);');
-        }}/>
+        emissive="#ffbf71" emissiveIntensity={lamps} onBeforeCompile={cabinLights}/>
     </mesh>
     <mesh position={[-5,.025,0]} rotation-x={-Math.PI/2}>
       <planeGeometry args={[17,10]}/>
@@ -206,6 +212,6 @@ function Boat({id,night}){
   </group>;
 }
 
-export function Cruises({night}){
-  return fleet.map(([name],id)=><Boat key={name} id={id} night={night}/>);
+export function Cruises({lamps}){
+  return fleet.map(([name],id)=><Boat key={name} id={id} lamps={lamps}/>);
 }

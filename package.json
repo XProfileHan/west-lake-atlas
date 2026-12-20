@@ -9,6 +9,7 @@
     "vite": "^6.4.6"
   },
   "name": "west-lake-atlas",
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "vite",

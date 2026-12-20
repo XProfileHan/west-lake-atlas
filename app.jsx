@@ -1,19 +1,55 @@
 import {landmarkViews} from './Landmarks.jsx';
 import { FreeCamera } from './FreeCamera.jsx';
-import { spans } from './bridges.js';
+import { spans, springSite } from './bridges.js';
 import React, { Component, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Canvas, useFrame } from '@react-three/fiber';
 
 import { Vector3 } from 'three';
 import { Landscape, Causeway, seasons } from "./landscape.jsx";
-import { Sun, Moon, ChevronRight, CircleHelp, Layers3, MapPin, Minus, Mountain, Plus, ScanLine, Waves, X } from 'lucide-react';
+import { periods } from './timeOfDay.js';
+import { Sunrise, Sun, Sunset, Moon, ChevronRight, CircleHelp, Layers3, MapPin, Minus, Mountain, Plus, ScanLine, Waves, X } from 'lucide-react';
 import { groups, places } from './data.js';
 import { ground, height, loadElevation, paint, width } from './terrain.js';
 
 const filters = [['all','全部'],['causeway','堤岸'],['island','三岛'],['scenery','十景'],['landmark','地标']];
+const timeIcons = {dawn:Sunrise,day:Sun,dusk:Sunset,night:Moon};
 const defaultMarkers = new Set(['broken','gushan','baidi','sudi','yang','zhao','xiaoying','huxin','ruan','leifeng','bao']);
 const verticalScale = .34;
+
+// Only override the parts of the environment associated with the view.
+const scenery = {
+  spring:{season:'春',time:'dawn',fit:.92},
+  lotus:{season:'夏',offset:[-16,38,52]},
+  moon:{season:'秋',time:'night',offset:[12,13,38]},
+  snow:{season:'冬',fit:1.55},
+  fish:{offset:[31,44,-38]},
+  oriole:{offset:[-53,28,19]},
+  sunset:{time:'dusk',fit:.7},
+  peaks:{offset:[94,65,86]},
+  bell:{time:'dusk',offset:[-18,33,-65]},
+  moons:{time:'night'}
+};
+
+function placeSubtitle([id,,group]){
+  const scene=scenery[id];
+  return [groups[group],scene?.season,periods[scene?.time]?.label].filter(Boolean).join(' · ');
+}
+
+function scenicView(id,landmarks){
+  const {fit=1.15,offset}=scenery[id];
+  const [,,,x,z]=places.find(place=>place[0]===id);
+  let focus;
+  if(id==='spring'){
+    // Look through the open path from the east, towards the inscription.
+    const c=Math.cos(springSite.yaw),s=Math.sin(springSite.yaw);
+    focus=[x,3.21,z,9.4*s-3.28*c,1.14,9.4*c+3.28*s,1.01];
+  }else if(id==='snow') focus=[638,1.35,168,18,11,25];
+  else if(id==='sunset') focus=landmarks.leifeng;
+  else if(id==='moons') focus=landmarks.moons;
+  else focus=[x,ground(x,z)*verticalScale+1.5,z,...offset];
+  return {focus,portraitFit:fit,scenic:true};
+}
 
 function Marker({ place, selected, onSelect }) {
   return <button type="button" className={'pin '+place[2]+(selected ? ' active' : '')}
@@ -75,7 +111,7 @@ function FlatMap({ image, markers, selected, onSelect, command }) {
 
 function App({ elevationAvailable }) {
   const [season,setSeason] = useState(seasons[0]);
-  const [night,setNight] = useState(false);
+  const [period,setPeriod] = useState(periods.day);
   const [closeUp,setCloseUp] = useState(false);
   const [filter,setFilter] = useState('all');
   const [selected,setSelected] = useState(null);
@@ -98,8 +134,13 @@ function App({ elevationAvailable }) {
   };
   const choose = id => {
     const span=spans.find(item=>item.id===id);
-    const focus=landmarkViews()[id];
-    if(!flat && focus) inspect({focus,portraitFit:id==='leifeng'?.7:id==='bao'?.58:1.15});
+    const landmarks=landmarkViews();
+    const focus=landmarks[id];
+    const scene=scenery[id];
+    if(scene?.season)setSeason(seasons.find(item=>item.name===scene.season));
+    if(scene?.time)setPeriod(periods[scene.time]);
+    if(!flat && scene) inspect(scenicView(id,landmarks));
+    else if(!flat && focus) inspect({focus,portraitFit:id==='leifeng'?.7:id==='bao'?.58:1.15});
     else if(!flat && (span || id==='broken')) inspect(span || 'bridge');
     else {setCloseUp(false);setPanel(true);}
     setSelected(id);
@@ -115,20 +156,24 @@ function App({ elevationAvailable }) {
     return ()=>window.removeEventListener('keydown',dismiss);
   },[]);
   const issue = action => {
-    if (action==='reset') setCloseUp(false);
+    if (action==='reset'){
+      setCloseUp(false);
+      // Avoid stacking a scenic label on its landmark in the default overview.
+      if(filter==='all' && active?.[2]==='scenery')setSelected(null);
+    }
     setCommand({action});
   };
   const fallback = <div ref={node=>{if(node) setFlat(true);}}><FlatMap {...{image,selected,command}} markers={shownMarkers} onSelect={choose}/></div>;
 
-  return <main className="shell" data-night={night} data-season={season.name}>
+  return <main className="shell" data-period={period.id} data-season={season.name}>
     <div className="workspace">
       <section className="map" aria-label="西湖交互地图">
         <MapBoundary fallback={fallback}>
           <Canvas orthographic frameloop="always" dpr={[1,1.75]} camera={{near:.1,far:3500,position:[520,765,1030]}}>
-            <color attach="background" args={[night?'#162739':'#dde4ee']}/>
-            <fogExp2 attach="fog" args={[night?'#18293f':'#c1cfde',.004]}/>
-            <Landscape {...{image,season,night}}/>
-            <Causeway {...{season,night}}/>
+            <color attach="background" args={[period.horizon]}/>
+            <fogExp2 attach="fog" args={[period.fog,period.density]}/>
+            <Landscape {...{image,season,period}}/>
+            <Causeway {...{season,period}}/>
             <FreeCamera {...{command,closeUp}}/>
             <ProjectMarkers markerNodes={markerNodes} markers={shownMarkers}/>
           </Canvas>
@@ -151,11 +196,15 @@ function App({ elevationAvailable }) {
           </button>
         </header>
         <div className="environment">
-          <div role="group" aria-label="季节">{seasons.map(item=>
+          <div className="seasons" role="group" aria-label="季节">{seasons.map(item=>
             <button key={item.name} aria-pressed={season===item} onClick={()=>setSeason(item)}>{item.name}</button>)}</div>
-          <div role="group" aria-label="时间">
-            <button aria-pressed={!night} onClick={()=>setNight(false)}><Sun size={15}/>白天</button>
-            <button aria-pressed={night} onClick={()=>setNight(true)}><Moon size={15}/>夜晚</button>
+          <div className="times" role="group" aria-label="时间">
+            {Object.values(periods).map(item=>{
+              const Icon=timeIcons[item.id];
+              return <button key={item.id} aria-pressed={period===item} onClick={()=>setPeriod(item)}>
+                <Icon size={16} aria-hidden="true"/>{item.label}
+              </button>;
+            })}
           </div>
         </div>
         <div className="map-tools">
@@ -186,7 +235,7 @@ function App({ elevationAvailable }) {
           {filtered.map(place=><button type="button" key={place[0]} onClick={()=>choose(place[0])}
             className={'place-row '+(selected===place[0]?'selected':'')} aria-pressed={selected===place[0]}>
             <span className={'place-icon '+place[2]}>{place[2]==='island'?<Waves size={17}/>:place[2]==='causeway'?<Layers3 size={16}/>:<MapPin size={16}/>}</span>
-            <span className="place-text"><strong>{place[1]}</strong><small>{groups[place[2]]}</small></span><ChevronRight size={16}/>
+            <span className="place-text"><strong>{place[1]}</strong><small>{placeSubtitle(place)}</small></span><ChevronRight size={16}/>
           </button>)}
         </div>
         <footer className="side-footer"><span>湖面 6.38 km² · 景区 59.64 km² · 核心景区 33.23 km²</span></footer>

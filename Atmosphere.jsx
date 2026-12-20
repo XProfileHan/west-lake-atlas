@@ -1,4 +1,23 @@
 import React from 'react';
+import {lightingShader} from './timeOfDay.js';
+
+// Both the background and the reflected ray on the lake use this sky.
+// In low light warm colours gather near the horizon and towards the sun.
+export const skyShader=`
+  vec3 skyRadiance(vec3 ray,float clouds){
+    float high=smoothstep(-.06,.49,ray.y);
+    float facing=max(0.,dot(ray,daylight.sun));
+    float warm=daylight.lowSun;
+    float glow=pow(facing,8.);
+    float band=exp(-max(0.,ray.y)*6.);
+    vec3 horizon=mix(daylight.horizon,daylight.air,warm*(1.-glow)*.29);
+    vec3 sky=mix(horizon,daylight.zenith,mix(high,1.-band,warm*.84));
+    vec3 cloud=mix(daylight.cloud,daylight.zenith,warm*high*.74);
+    sky=mix(sky,cloud,clouds*(.38+.3*high));
+    sky+=daylight.sunlight*warm*(.37*glow+.69*pow(facing,110.))*(1.-.57*clouds);
+    return sky;
+  }
+`;
 
 // Valley mist appears low on the distant slopes. Use the same world-space
 // noise for the ground and foliage to avoid a seam at the tree line.
@@ -11,18 +30,17 @@ export const mistShader=`
         +texture2D(waves,uv*5.4).b*.16;
     float veil=(1.-smoothstep(4.,23.,abs(p.y-23.+(vapor-.5)*24.)))
          *smoothstep(.28,.75,vapor)*smoothstep(5.,18.,p.y);
-    vec3 air=mix(vec3(.15,.23,.36),vec3(.013,.024,.05),dark);
-    vec3 mist=mix(vec3(.79,.83,.91),vec3(.036,.051,.084),dark);
-    color=mix(color,air,amount*.58);
-    return mix(color,mist,amount*veil*.56);
+    color=mix(color,daylight.air,amount*.58);
+    return mix(color,daylight.mist,amount*veil*.56);
   }
 `;
 
 // Standard materials need to sample the same fog as the terrain shader.
 // Recover world position after Three has applied any instancing transform.
-export function finishInMist(waves){
+export function finishInMist(waves,daylight){
   return shader=>{
     shader.uniforms.waves=waves;
+    shader.uniforms.daylight=daylight;
     shader.vertexShader='varying vec3 mistPoint;\n'+shader.vertexShader.replace('#include <project_vertex>',`
       #include <project_vertex>
       mistPoint=mvPosition.xyz*mat3(viewMatrix)+cameraPosition;
@@ -32,9 +50,8 @@ export function finishInMist(waves){
       #include <fog_pars_fragment>
       uniform sampler2D waves;
       varying vec3 mistPoint;
-      #define dark (1.-step(.2,fogColor.r))
+      ${lightingShader}
       ${mistShader}
-      #undef dark
     `).replace('#include <opaque_fragment>',`
       outgoingLight=valleyMist(outgoingLight,mistPoint);
       #include <opaque_fragment>
@@ -42,10 +59,10 @@ export function finishInMist(waves){
   };
 }
 
-export function Sky({waves,night}){
+export function Sky({waves,daylight}){
   return <mesh frustumCulled={false} renderOrder={10}>
     <planeGeometry args={[2,2]}/>
-    <shaderMaterial depthWrite={false} uniforms={{waves,dark:{value:Number(night)}}} vertexShader={`
+    <shaderMaterial depthWrite={false} uniforms={{waves,daylight}} vertexShader={`
       varying vec3 direction;
       void main(){
         direction=vec3(position.x/projectionMatrix[0][0],position.y/projectionMatrix[1][1],-1.)*mat3(viewMatrix);
@@ -54,15 +71,16 @@ export function Sky({waves,night}){
     `} fragmentShader={`
       varying vec3 direction;
       uniform sampler2D waves;
-      uniform float dark;
+      ${lightingShader}
+      ${skyShader}
       void main(){
         vec3 ray=normalize(direction);
-        vec2 uv=ray.xz*.038/max(.12,ray.y+.085);
+        vec2 uv=ray.xz*.038/max(.075,ray.y+.085);
         float clouds=texture2D(waves,uv).b*.64+texture2D(waves,uv*2.52).b*.25+texture2D(waves,uv*6.8).b*.11;
-        float high=smoothstep(-.06,.49,ray.y);
-        vec3 overcast=mix(vec3(.714,.771,.88),vec3(.33,.48,.69),high);
-        overcast=mix(overcast,vec3(.84,.865,.934),clouds*(.38+.3*high));
-        vec3 sky=mix(overcast,mix(vec3(.009,.021,.043),vec3(.002,.005,.013),high),dark);
+        vec3 sky=skyRadiance(ray,clouds);
+        float distanceToSun=length(ray-daylight.sun);
+        float disk=1.-smoothstep(.011,.014,distanceToSun);
+        sky+=disk*daylight.lowSun*vec3(2.4,1.55,.83)*(1.-.6*clouds);
         gl_FragColor=vec4(sky,1.);
         #include <colorspace_fragment>
       }

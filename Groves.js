@@ -226,13 +226,14 @@ export function bridgeGroves(sections){
         const start=j===1,end=j===line.length-1;
         const mature=t=>camphor(position(s,t,1.35,.93),.78+rng()*.63,angle+s*1.57);
         if(start)mature(.46+rng()*1.25);
-        if(end)mature(length-.46-rng()*1.25);
+        if(end&&i!==3)mature(length-.46-rng()*1.25);
         for(const distance of [1.8,3.5]){
           if(start)canopy(position(s,distance,1.35,1.79),3.05,2.24,.12+rng()*.4);
-          if(end)canopy(position(s,length-distance,1.35,1.79),3.05,2.24,.12+rng()*.4);
+          if(end&&i!==3)canopy(position(s,length-distance,1.35,1.79),3.05,2.24,.12+rng()*.4);
         }
-        for(let t=6+rng()*5;t<length-5;t+=8+rng()*8)mature(t);
+        for(let t=6+rng()*5;t<length-(i===3?12:5);t+=8+rng()*8)mature(t);
         for(let t=.18;t<length;t+=.34+rng()*.68){
+          if(i===3&&length-t<11.5)continue;
           const approach=Math.min(start?t:99,end?length-t:99);
           if(approach>4&&rng()<.62)continue;
           const h=.39+rng()*(approach<4?1.53:.56);

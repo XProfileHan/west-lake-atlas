@@ -37,7 +37,7 @@ export function waveSlopes() {
 export const lakeShader = `
   uniform sampler2D waves, reflection, mask;
   uniform vec2 resolution;
-  uniform float time, dark;
+  uniform float time;
   uniform vec3 lake;
 
   vec2 ripple(vec2 p, vec2 heading, float scale, float speed) {
@@ -83,15 +83,12 @@ export const lakeShader = `
     vec3 normal=normalize(vec3(slopes.x*.088,1.,slopes.y*.088));
     vec3 ray=reflect(-eye,normal);
     float fresnel=.025+.975*pow(1.-clamp(dot(eye,normal),0.,1.),5.);
-    float horizon=1.-smoothstep(.03,.74,ray.y);
-    vec3 sky=mix(vec3(.36,.48,.6),vec3(.72,.79,.87),horizon);
     vec2 cloudUV=p*.000037+ray.xz*.039/max(.24,ray.y)+vec2(.00038,-.00013)*time;
     float clouds=smoothstep(.34,.72,noiseAt(cloudUV)*.63+
       noiseAt(cloudUV*2.31)*.26+noiseAt(cloudUV*5.3)*.11);
-    sky=mix(sky,vec3(.95,.95,.91),clouds*.68);
-    sky*=mix(vec3(1.),vec3(.08,.13,.23),dark);
+    vec3 sky=skyRadiance(ray,clouds);
     vec3 depth=lake*vec3(.48,.64,.67)*(.93+swell.z*.14);
-    depth*=mix(vec3(1.),vec3(.045,.12,.21),dark);
+    depth*=daylight.waterLight;
     // Approximate bathymetry from shore distance. Attenuate bottom light
     // by its path length through the water, including the refracted view.
     float meters=.05+3.6*(1.-exp(-max(shore,0.)*.105))*(.94+.19*swell.z);
@@ -102,14 +99,17 @@ export const lakeShader = `
     float pebbles=noiseAt(bedUV*.117);
     vec3 bed=mix(vec3(.18,.19,.11),vec3(.54,.49,.29),silt)*(.66+.56*pebbles);
     bed=mix(bed,vec3(.061,.125,.065),smoothstep(.60,.83,silt));
-    bed*=mix(vec3(1.),vec3(.05,.092,.18),dark);
+    bed*=daylight.waterLight;
     vec3 transmission=exp(-vec3(1.7,1.09,1.29)*meters/underwaterCos);
     vec3 sea=mix(mix(depth,bed,transmission),sky,.085+fresnel*.89);
     sea+=sky*(.023*slopes.y+.018*slopes.x);
-    vec3 light=normalize(mix(vec3(-.43,.59,-.71),vec3(-.53,.51,-.67),dark));
-    float alignment=max(dot(ray,light),0.);
-    sea+=mix(vec3(1.,.78,.43),vec3(.13,.21,.32),dark)
-         * (1.-.66*clouds)*(pow(alignment,120.)*.055+pow(alignment,1700.)*.86);
+    // The long glitter path at sunrise and sunset follows the wave normals.
+    float alignment=max(dot(ray,daylight.sun),0.);
+    float glint=pow(alignment,120.)*.055+pow(alignment,1700.)*.86;
+    float across=abs(dot(ray.xz,vec2(-daylight.sun.z,daylight.sun.x)));
+    float streak=pow(alignment,78.)*pow(max(0.,1.-across),24.);
+    glint+=daylight.lowSun*streak*(.32+1.64*smoothstep(.14,.65,slopes.y+.27));
+    sea+=daylight.sunlight*(1.-.66*clouds)*glint;
     vec2 screen=gl_FragCoord.xy/resolution;
     vec2 bend=vec2(dot(slopes,vec2(viewMatrix[0][0],viewMatrix[2][0])),slopes.y);
     vec4 mirror=texture2D(reflection,screen+bend*vec2(.0055,.008)*close);
@@ -121,7 +121,7 @@ export const lakeShader = `
     sea*=1.-.47*(1.-smoothstep(2.,6.,edge))*span;
     float lampX=local.x+slopes.x*(.42+.14*edge);
     float lamps=pow(max(0.,cos(lampX*.785398)),16.)*smoothstep(3.,6.,abs(local.x));
-    sea+=dark*vec3(1.,.46,.13)*lamps*exp(-edge*.31)*span*(.56+.46*slopes.y);
+    sea+=daylight.lamps*vec3(1.,.46,.13)*lamps*exp(-edge*.31)*span*(.56+.46*slopes.y);
     return max(sea,vec3(.002));
   }
 `;

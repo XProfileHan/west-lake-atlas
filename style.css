@@ -41,7 +41,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #d98622;outline-offset:2p
 .brand button,.environment button{height:40px;padding:0 11px}
 .brand button:before,.environment div+div:before{content:"";height:17px;width:1px;background:#20373324;margin-right:7px}
 .environment{right:var(--gap);gap:7px}
-.environment button{min-width:38px}
+.environment button{min-width:38px;white-space:nowrap}
 button[aria-pressed=true]:is(.environment button,.filters button){color:white;background:#24534b}
 .map-tools{bottom:max(34px,env(safe-area-inset-bottom));right:var(--gap)}
 .tool-stack{display:grid;padding:4px}
@@ -62,23 +62,47 @@ button[aria-pressed=true]:is(.environment button,.filters button){color:white;ba
 .pin-dot{border-radius:50%;width:6px;height:6px;background:#397f71}
 .pin:hover,.pin.active{background:#194e45;color:#fff}
 .pin.active .pin-dot{background:#fff}
-[data-night=true] .map{background:#162739}
-[data-night=true] .pin:not(.active){background:#173344ed;color:white}
-[data-night=true] .flat img{filter:brightness(.46) saturate(.85) hue-rotate(40deg)}
+[data-period=dawn] .flat img{filter:brightness(1.06) contrast(.79) saturate(.82) hue-rotate(16deg)}
+[data-period=dusk] .flat img{filter:brightness(.88) sepia(.47) saturate(1.4) hue-rotate(-18deg)}
+[data-period=night] .map{background:#162739}
+[data-period=night] .pin:not(.active){background:#173344ed;color:white}
+[data-period=night] .flat img{filter:brightness(.46) saturate(.85) hue-rotate(40deg)}
 @media(max-width:850px){
   :root{--gap:12px}
   .map-marker.secondary .pin{padding:7px}
   .map-marker.secondary .pin span:last-child{position:absolute;clip-path:inset(50%)}
   .sidebar{top:auto;bottom:0;left:0;width:100%;max-height:52dvh;border-radius:18px 18px 0 0;padding-bottom:env(safe-area-inset-bottom)}
 }
-@media(max-width:600px){
+@media(min-width:641px) and (max-width:740px){
+  .brand{padding-left:12px;gap:6px}
+  .brand button{padding:0 8px}
+  .environment button{min-width:34px;padding:0 7px;gap:4px}
+}
+@media(max-width:640px){
   .brand{padding-left:10px;gap:5px}
   .brand h1{font-size:15px}
   .brand button{padding:0 7px}
-  .brand button:before,.brand button svg{display:none}
-  .environment{top:calc(max(var(--gap),env(safe-area-inset-top)) + 56px);left:var(--gap);right:auto;height:43px}
-  .environment button{min-width:34px;height:35px;padding:0 9px}
+  .brand button:before,.brand button svg,.environment div+div:before{display:none}
+  .environment{display:contents}
+  .environment div{position:absolute;z-index:110;top:max(var(--gap),env(safe-area-inset-top));right:var(--gap);padding:4px;background:var(--surface);box-shadow:var(--shadow);border-radius:14px}
+  .environment button{min-width:0;padding:0 6px;gap:5px}
+  .seasons button{width:clamp(32px,10vw,40px)}
+  .environment .times{top:calc(max(var(--gap),env(safe-area-inset-top)) + 56px);width:min(420px,100% - 2 * var(--gap))}
+  .times button{flex:1}
   .tool-stack button{width:34px;height:36px}
+}
+@media(min-width:560px) and (max-width:640px) and (max-height:490px){
+  .environment{display:flex}
+  .environment div,.environment .times{position:static;width:auto;padding:0;box-shadow:none;background:none}
+  .environment .times:before{display:block}
+  .seasons button{width:32px}
+  .times button{flex:none;padding:0 clamp(4px,calc(10vw - 52px),6px)}
+}
+@media(max-width:339px){
+  :root{--gap:8px}
+  .brand{padding-left:8px;gap:3px}
+  .brand h1{font-size:14px}
+  .seasons button{width:min(32px,10vw)}
 }
 @media(max-height:490px){.sidebar{max-height:90dvh;bottom:5dvh;top:auto;width:min(330px,100%)}}
 
@@ -89,4 +113,12 @@ button[aria-pressed=true]:is(.environment button,.filters button){color:white;ba
 @media(max-width:850px){
   [data-place="ruan"] .map-marker{translate:-80% -50%}
   [data-place="huxin"] .map-marker{translate:-20% -50%}
+}
+
+/* Keep neighbouring Ten Views labels reachable in the lake overview. */
+@media(max-width:480px),(max-height:500px){
+  .pin.scenery{font-size:11px;gap:3px;padding:4px 5px}
+  [data-place="moon"] .map-marker{translate:-34% -50%}
+  [data-place="oriole"] .map-marker{translate:-28% -50%}
+  [data-place="bell"] .map-marker{translate:-40% -25%}
 }

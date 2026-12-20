@@ -1,4 +1,5 @@
-import {Sky,finishInMist,mistShader} from './Atmosphere.jsx';
+import {Sky,finishInMist,mistShader,skyShader} from './Atmosphere.jsx';
+import {lightingShader} from './timeOfDay.js';
 import {Woodland} from './Woodland.jsx';
 import {Landmarks} from './Landmarks.jsx';
 import {cluster,planting,bridgeGroves,growGroves,treeShade,islandEdges} from './Groves.js';
@@ -7,11 +8,13 @@ import {Cruises} from './Cruises.jsx';
 import {baiCauseway,jindai,deckFinish} from './BaiCauseway.js';
 import { Roads, gradeRoads } from './Roads.jsx';
 import { useGLTF } from '@react-three/drei';
-import { suFinish, suSections, bridgeModel, embankments, spans, stonework } from './bridges.js';
+import { suFinish, suSections, bridgeModel, embankments, spans, stonework, springSite } from './bridges.js';
+import { pavilion, steleFace, tablet, springGarden, gardenFinish } from './SpringDawn.js';
+import { places } from './data.js';
 import { mountainHeight, mountainShader, Rocks } from './Mountains.jsx';
 import { lakeShader, waveSlopes } from './water.js';
 import { IcosahedronGeometry, Matrix4, Vector2, WebGLRenderTarget } from 'three';
-import React, { useMemo, useLayoutEffect, useRef } from 'react';
+import React, { useMemo, useLayoutEffect, useEffect, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { BoxGeometry, CanvasTexture, Color, CylinderGeometry, Object3D, PlaneGeometry, SRGBColorSpace } from 'three';
 import { lakeMask, width, height } from './terrain.js';
@@ -23,7 +26,7 @@ export const seasons = [
   { name:'冬', foliage:['#e3eff2','#f5fafc','#bcd0d3','#aec2c8'], lake:'#7997ac', hills:'#dce8ee' },
 ];
 
-export function Landscape({image, season, night}) {
+export function Landscape({image, season, period}) {
   const material = useRef();
   const surfaceRef = useRef();
   const groveRef = useRef();
@@ -62,10 +65,10 @@ export function Landscape({image, season, night}) {
     texture.colorSpace = SRGBColorSpace;
     texture.anisotropy = 4;
     return {fogDensity:{value:0},fogColor:{value:new Color()},snow:{value:0},mask:{value:new CanvasTexture(mask)},shade:{value:shade}, waves:{value:waveSlopes()},
-      reflection:{value:mirror.texture},resolution:{value:new Vector2()},atlas:{value:texture}, time:{value:0}, dark:{value:0},
+      reflection:{value:mirror.texture},resolution:{value:new Vector2()},atlas:{value:texture}, time:{value:0}, daylight:{value:{}},
       lake:{value:new Color()}, forest:{value:new Color()}};
   },[image,mask,shade]);
-  const mist=useMemo(()=>finishInMist(uniforms.waves),[uniforms]);
+  const mist=useMemo(()=>finishInMist(uniforms.waves,uniforms.daylight),[uniforms]);
   const groups=useMemo(()=>({
     ...growGroves(sites,season),...islandEdges(mask,season)
   }),[sites,mask,season]);
@@ -79,15 +82,16 @@ export function Landscape({image, season, night}) {
     dirty.current=true;
     current.lake.value.set(season.lake);
     current.forest.value.set(season.hills);
-    current.dark.value = Number(night);
+    // Keep the same struct reference for the compiled materials and mirror.
+    Object.assign(uniforms.daylight.value,period);
     current.snow.value = Number(season.name==='冬');
-  },[season, night, uniforms]);
+  },[season, period, uniforms]);
   useFrame((state,delta)=>{
     const {gl,scene,camera}=state;
     const current=material.current.uniforms;
     current.time.value += delta;
     // Keep haze low over the water and lift it as the camera moves to the overview.
-    if(scene.fog)scene.fog.density=.0057/(1+(Math.max(camera.position.y,0)/118)**2.15);
+    if(scene.fog)scene.fog.density=period.density/(1+(Math.max(camera.position.y,0)/118)**2.15);
     const size=gl.getDrawingBufferSize(current.resolution.value);
     const w=Math.ceil(size.x*.65), h=Math.ceil(size.y*.65);
     camera.updateMatrixWorld();
@@ -123,12 +127,12 @@ export function Landscape({image, season, night}) {
   return <>
     <group ref={groveRef}>
       <Batch geometry={species.limbs} items={banks.limbs}/>
-      <Woodland mist={mist} trees={woodland} waves={uniforms.waves} season={season} night={night}/>
+      <Woodland mist={mist} trees={woodland} waves={uniforms.waves} season={season} daylight={uniforms.daylight} period={period}/>
       <TreeBatches groups={groups} shapes={species} mist={mist}/>
     </group>
     <group ref={surfaceRef}>
-    <Sky waves={uniforms.waves} night={night}/>
-    <Roads terrain={geometry} night={night} snow={season.name==='冬'}/>
+    <Sky waves={uniforms.waves} daylight={uniforms.daylight}/>
+    <Roads terrain={geometry} daylight={uniforms.daylight} snow={season.name==='冬'}/>
     <Rocks mist={mist} snow={season.name==='冬'}/>
     <mesh geometry={geometry}>
     <shaderMaterial fog ref={material} uniforms={uniforms} vertexShader={`
@@ -146,6 +150,8 @@ export function Landscape({image, season, night}) {
       uniform sampler2D atlas,shade;
       #include <fog_pars_fragment>
       uniform vec3 forest;
+      ${lightingShader}
+      ${skyShader}
       ${lakeShader}
       varying vec2 coord;
       varying vec3 world;
@@ -168,13 +174,12 @@ export function Landscape({image, season, night}) {
         vec2 cover=texture2D(shade,coord).rg;
         float canopy=min(1.,cover.r+cover.g*(1.-.86*snow));
         land*=1.-canopy*(.47+.18*noiseAt(world.xz*6.));
-        land*=mix(vec3(1.),vec3(.073,.124,.23),dark);
+        land*=daylight.landLight;
         land=valleyMist(land,world);
         vec3 sea=lakeColor(world.xz,shore);
         vec2 margin=min(coord,1.-coord);
         float fade=smoothstep(0.,.095,min(margin.x,margin.y));
-        vec3 backdrop=mix(vec3(.723,.776,.855),vec3(.008,.020,.041),dark);
-        gl_FragColor=vec4(mix(backdrop,mix(land,sea,water),fade),1.);
+        gl_FragColor=vec4(mix(daylight.horizon,mix(land,sea,water),fade),1.);
         #include <colorspace_fragment>
         #include <fog_fragment>
       }`}/>
@@ -208,7 +213,7 @@ function TreeBatches({groups,shapes,mist}){
   return patches.map(({key,kind,items})=><Batch key={key} geometry={shapes[kind]} items={items} mist={mist}/>);
 }
 
-function Batch({geometry, items, mist, su=false, deck=false, lit=false}){
+function Batch({geometry, items, mist, su=false, deck=false, lampColor}){
   const ref=useRef();
   useLayoutEffect(()=>{
     const object=new Object3D();
@@ -226,7 +231,7 @@ function Batch({geometry, items, mist, su=false, deck=false, lit=false}){
     ref.current.computeBoundingSphere();
   },[items]);
   return <instancedMesh ref={ref} args={[geometry,undefined,items.length]}>
-    {lit ? <meshBasicMaterial/> : deck||su ? <meshStandardMaterial onBeforeCompile={su?suFinish:deckFinish}/> : <meshStandardMaterial onBeforeCompile={mist} side={geometry.type==="BufferGeometry"?2:0} roughness={.92} flatShading/>}
+    {lampColor ? <meshBasicMaterial color={lampColor}/> : deck||su ? <meshStandardMaterial onBeforeCompile={su?suFinish:deckFinish}/> : <meshStandardMaterial onBeforeCompile={mist} side={geometry.type==="BufferGeometry"?2:0} roughness={.92} flatShading/>}
   </instancedMesh>;
 }
 
@@ -235,7 +240,7 @@ function Batch({geometry, items, mist, su=false, deck=false, lit=false}){
 const bridgeScale=13/23;
 const deckOffset=1.285-1.19*bridgeScale;
 
-function Duanqiao({night,snow}){
+function Duanqiao({lamps,snow}){
   const {scene,parser}=useGLTF(import.meta.env.BASE_URL+'Duanqiao.glb');
   const model=useMemo(()=>{
     const copy=scene.clone();
@@ -257,30 +262,51 @@ function Duanqiao({night,snow}){
     return copy;
   },[scene]);
   useLayoutEffect(()=>{
+    const lightColor=new Color('#ffcb74');
     model.traverse(node=>{
       if(!node.isMesh) return;
       const original=node.userData.surface;
       const material=node.material;
       if(original.emissive.getHex()!==0){
         material.emissive.copy(original.emissive);
-        if(night) material.emissive.set('#ffcb74');
-        material.emissiveIntensity=night?2:1;
+        material.emissive.lerp(lightColor,lamps);
+        material.emissiveIntensity=1+lamps;
       }
       if(parser.associations.get(original)?.materials===3){
         material.color.copy(original.color);
         if(snow) material.color.set('#edf3f5');
       }
     });
-  },[model,parser,night,snow]);
+  },[model,parser,lamps,snow]);
   return <group scale={bridgeScale}>
     <primitive object={model}/>
-    {night && [-12.7,12.7].map(x=>
-      <pointLight key={x} position={[x,5.7,0]} color="#ffbb70" intensity={16} distance={6}/>
+    {[-12.7,12.7].map(x=>
+      <pointLight key={x} position={[x,5.7,0]} color="#ffbb70" intensity={16*lamps} distance={6}/>
     )}
   </group>;
 }
 
-export function Causeway({season,night}){
+function SpringDawn({season,shapes}){
+  const snow=season.name==='冬';
+  const model=useMemo(()=>pavilion(snow),[snow]);
+  const trees=useMemo(()=>springGarden(season),[season]);
+  const inscription=useMemo(steleFace,[]);
+  useEffect(()=>()=>inscription.dispose(),[inscription]);
+  useEffect(()=>()=>model.roof.dispose(),[model]);
+  const [,,,x,z]=places.find(place=>place[0]==='spring');
+  return <group name="苏堤春晓" position={[x,0,z]} rotation-y={springSite.yaw}>
+    <TreeBatches groups={trees} shapes={shapes} mist={gardenFinish}/>
+    <Batch geometry={shapes.box} items={model.box} mist={gardenFinish}/>
+    <Batch geometry={shapes.limbs} items={model.round} mist={gardenFinish}/>
+    <mesh geometry={model.roof}><meshStandardMaterial vertexColors side={2} roughness={.84}/></mesh>
+    <mesh position={[0,tablet.bottom+tablet.height/2,tablet.depth/2+.001]}>
+      <planeGeometry args={[tablet.width,tablet.height]}/>
+      <meshStandardMaterial map={inscription} roughness={.94}/>
+    </mesh>
+  </group>;
+}
+
+export function Causeway({season,period}){
   const shapes=useMemo(()=>{
     return {stone:stonework(),
       limbs:new CylinderGeometry(.92,1,1,10),
@@ -288,17 +314,18 @@ export function Causeway({season,night}){
       blossom:foliageGeometry('blossom'),broad:foliageGeometry('broad'),
       box:new BoxGeometry(),jindai:jindai()};
   },[]);
-  const banks=useMemo(()=>embankments(season,night),[season,night]);
+  const banks=useMemo(()=>embankments(season),[season]);
   const bridges=useMemo(()=>spans.map(span=>({...span,...bridgeModel(span,season.name==='冬')})),[season]);
-  const detail=useMemo(()=>baiCauseway(season,night),[season,night]);
+  const detail=useMemo(()=>baiCauseway(season),[season]);
   return <>
-    <hemisphereLight intensity={night?.72:2.07} color={night?'#91bbff':'#f2f7ff'} groundColor="#a7ac9e"/>
-    <directionalLight position={[250,450,320]} intensity={night?.65:1.75} color={night?'#8abaff':'#fff8e8'}/>
+    <hemisphereLight intensity={period.fill} color={period.ambient} groundColor={period.ground}/>
+    <directionalLight position={period.sun} intensity={period.intensity} color={period.sunlight}/>
     <group name="causeway">
-      <Landmarks night={night} snow={season.name==='冬'}/>
-      <Cruises night={night}/>
+      <SpringDawn season={season} shapes={shapes}/>
+      <Landmarks period={period} snow={season.name==='冬'}/>
+      <Cruises lamps={period.lamps}/>
       <Batch geometry={shapes.box} items={banks.blocks} su/>
-      <Batch geometry={shapes.box} items={banks.lights} lit/>
+      <Batch geometry={shapes.box} items={banks.lights} lampColor={period.lampColor}/>
       <TreeBatches groups={banks.trees} shapes={shapes}/>
       {bridges.map(({id,x,z,yaw,width,body,blocks,plaque,y})=>
         <group key={id} position={[x,0,z]} rotation-y={yaw}>
@@ -311,12 +338,12 @@ export function Causeway({season,night}){
         </group>
       )}
     <group position={[638,0,168]} rotation-y={.902}>
-      <Duanqiao night={night} snow={season.name==='冬'}/>
+      <Duanqiao lamps={period.lamps} snow={season.name==='冬'}/>
       <group position-y={-deckOffset}>
         <mesh geometry={shapes.jindai}><meshStandardMaterial map={shapes.stone}/></mesh>
         <Batch geometry={shapes.box} items={detail.masonry} deck/>
         <TreeBatches groups={detail.trees} shapes={shapes}/>
-        <Batch geometry={shapes.box} items={detail.lights} lit/>
+        <Batch geometry={shapes.box} items={detail.lights} lampColor={period.lampColor}/>
       </group>
     </group>
     </group>

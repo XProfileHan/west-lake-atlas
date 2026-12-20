@@ -349,24 +349,26 @@ function construct(snow){
   return {roofs,items};
 }
 
-function Parts({geometry,items,lit,night,kind}){
+const accent={trim:'#a66332',brick:'#754428',cone:'#83512b'};
+function Parts({geometry,items,lit,period,kind}){
   const ref=useRef();
   useLayoutEffect(()=>{
     const obj=new Object3D(),color=new Color();
     items.forEach(([p,size,tint,ry,rz],i)=>{
       obj.position.set(...p);obj.rotation.set(0,ry,rz,'YXZ');obj.scale.set(...size);obj.updateMatrix();
       ref.current.setMatrixAt(i,obj.matrix);
-      ref.current.setColorAt(i,color.set(lit?(night?'#ffd48a':'#bec1bb'):tint));
+      if(!lit)ref.current.setColorAt(i,color.set(tint));
     });
     ref.current.instanceMatrix.needsUpdate=true;
-    ref.current.instanceColor.needsUpdate=true;
+    if(!lit)ref.current.instanceColor.needsUpdate=true;
     ref.current.computeBoundingSphere();
-  },[items,night,lit]);
+  },[items,lit]);
   return <instancedMesh ref={ref} args={[geometry,undefined,items.length]}>
-    {lit?<meshBasicMaterial onBeforeCompile={windowFinish}/>:<meshStandardMaterial onBeforeCompile={finish} emissive={night?({trim:'#a66332',brick:'#754428',cone:'#83512b'}[kind]??'#120c06'):'#000000'} roughness={.84} flatShading/>}
+    {lit?<meshBasicMaterial color={period.windowColor} onBeforeCompile={windowFinish}/>:
+      <meshStandardMaterial onBeforeCompile={finish} emissive={accent[kind]??'#120c06'} emissiveIntensity={period.lamps} roughness={.84} flatShading/>}
   </instancedMesh>;
 }
-export function Landmarks({night,snow}){
+export function Landmarks({period,snow}){
   const shapes=useMemo(()=>({
     brick:new CylinderGeometry(1,1,1,8),trim:new BoxGeometry(),box:new BoxGeometry(),lamp:new BoxGeometry(),oct:new CylinderGeometry(1,1,1,8),
     hex:new CylinderGeometry(1,1,1,6).rotateY(pi/6),round:new CylinderGeometry(1,1,1,16),
@@ -374,7 +376,7 @@ export function Landmarks({night,snow}){
   }),[]);
   const {roofs,items}=useMemo(()=>construct(snow),[snow]);
   return <group>
-    {Object.entries(items).map(([kind,parts])=><Parts key={kind} items={parts} geometry={shapes[kind]} lit={kind==='lamp'} kind={kind} night={night}/>)}
-    <mesh geometry={roofs}><meshStandardMaterial emissive={night?'#30242a':'#000000'} side={DoubleSide} vertexColors flatShading/></mesh>
+    {Object.entries(items).map(([kind,parts])=><Parts key={kind} items={parts} geometry={shapes[kind]} lit={kind==='lamp'} kind={kind} period={period}/>)}
+    <mesh geometry={roofs}><meshStandardMaterial emissive="#30242a" emissiveIntensity={period.lamps} side={DoubleSide} vertexColors flatShading/></mesh>
   </group>;
 }

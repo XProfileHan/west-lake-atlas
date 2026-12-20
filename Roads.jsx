@@ -1,4 +1,5 @@
 import React, { useMemo } from 'react';
+import {lightingShader} from './timeOfDay.js';
 import { Color, BufferGeometry, Float32BufferAttribute, DoubleSide } from 'three';
 import roads,{isOverview} from './scenicRoads.js';
 
@@ -221,9 +222,9 @@ function buildRoads(terrain){
   return mesh;
 }
 
-export function Roads({terrain,night,snow}){
+export function Roads({terrain,daylight,snow}){
   const geometry=useMemo(()=>buildRoads(terrain),[terrain]);
-  const uniforms=useMemo(()=>({fogDensity:{value:0},fogColor:{value:new Color()},dark:{value:Number(night)},snow:{value:Number(snow)}}),[night,snow]);
+  const uniforms=useMemo(()=>({fogDensity:{value:0},fogColor:{value:new Color()},daylight,snow:{value:Number(snow)}}),[daylight,snow]);
   return <mesh geometry={geometry} renderOrder={2}>
     <shaderMaterial fog transparent forceSinglePass side={DoubleSide} uniforms={uniforms} polygonOffset polygonOffsetFactor={-1} polygonOffsetUnits={-2}
       vertexShader={`
@@ -246,7 +247,8 @@ export function Roads({terrain,night,snow}){
         }
       `} fragmentShader={`
         #include <fog_pars_fragment>
-        uniform float dark,snow;
+        ${lightingShader}
+        uniform float snow;
         varying float visibility;
         varying vec2 coord;
         varying vec3 style;
@@ -295,11 +297,10 @@ export function Roads({terrain,night,snow}){
           }
           color*=1.+grit*.25*detail;
           color=mix(color,vec3(.72,.77,.81),snow*(.1+.6*smoothstep(.7,1.,side)));
-          color*=mix(vec3(1.),vec3(.115,.17,.26),dark);
+          color*=daylight.landLight;
           vec2 border=min(world,vec2(1100.,800.)-world);
           float margin=smoothstep(0.,.095,min(border.x/1100.,border.y/800.));
-          vec3 backdrop=mix(vec3(.723,.776,.855),vec3(.008,.020,.041),dark);
-          gl_FragColor=vec4(mix(backdrop,color,margin),visibility);
+          gl_FragColor=vec4(mix(daylight.horizon,color,margin),visibility);
           #include <colorspace_fragment>
           #include <fog_fragment>
         }

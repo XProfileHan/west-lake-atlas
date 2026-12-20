@@ -24,7 +24,7 @@ export function jindai(){
   return g.translate(center,0,-2.68);
 }
 
-export function baiCauseway(season,night){
+export function baiCauseway(season){
   const masonry=[],trees={limbs:[],lance:[],veil:[],blossom:[],broad:[]},lights=[],random=randomStream();
   const snow=season.name==='冬',stone=snow?'#e4ebee':'#aaa69b';
   const pick=list=>list[Math.floor(random()*list.length)];
@@ -71,7 +71,7 @@ export function baiCauseway(season,night){
         if(i%3===1){
           const lx=x+1.45;
           masonry.push([lx,1.93,z,.055,1.3,.055,'#383831'],[lx,2.85,z,.27,.045,.27,'#35372d']);
-          lights.push([lx,2.7,z,.17,.26,.17,night?'#ffd593':'#ccc8b3']);
+          lights.push([lx,2.7,z,.17,.26,.17,'#ffffff']);
           const bx=x-1.45;
           for(let k=-2;k<=2;k++) masonry.push([bx,1.46,z+k*.058,.96,.045,.051,'#735438']);
           for(const dx of [-.35,.35]) masonry.push([bx+dx,1.37,z,.08,.17,.27,'#44423b']);

@@ -98,7 +98,14 @@ export const suSections=bends.map((points,i)=>{
   return line;
 });
 
-export function embankments(season,night){
+// Measured along the bank from the south abutment of Yadi Bridge.
+const [wangshan,yadi]=suSections[3];
+export const springSite={
+  yaw:Math.atan2(wangshan[1]-yadi[1],yadi[0]-wangshan[0]),
+  setback:6.3,halfWidth:2.55
+};
+
+export function embankments(season){
   const blocks=[],lights=[],trees={limbs:[],veil:[],lance:[],broad:[],blossom:[]},snow=season.name==='冬';
   let seed=41;
   const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
@@ -108,6 +115,10 @@ export function embankments(season,night){
     const total=line.slice(1).reduce((len,p,j)=>len+Math.hypot(p[0]-line[j][0],p[1]-line[j][1]),0);
     const walkSide=i===0?1:-1;
     const ranges=[[[10,total-1]],[[8,total-1]],[[1,27],[31,total-1]],[[4,total-1]],[[1,total-12]],[],[]][i];
+    if(i===3){
+      const center=total-springSite.setback;
+      ranges.splice(0,1,[4,center-springSite.halfWidth],[center+springSite.halfWidth,total-1]);
+    }
     const entry=t=>ranges.some(([a,b])=>Math.abs(t-a)<.65||Math.abs(t-b)<.65);
     let start=0;
     for(let j=1;j<line.length;j++){
@@ -139,12 +150,13 @@ export function embankments(season,night){
         }
         if(south||north)continue;
         for(let t=1.3+random(),k=0;t<length-1.2;t+=2.95+.91*random(),k++){
+          if(i===3 && length-t<11.5)continue; // Hand-placed peach and willow trees at the stele
           if(s===walkSide&&entry(start+t))continue;
           const [px,pz]=project(t,s*(1.22+.24*random()));
           plantShoreTree(trees,season,px,pz,-s*dz/length,s*dx/length,k+(s===1?1:0));
           if(k%4===1&&t+1.8<length&&(s!==walkSide||(!entry(start+t+1.5)&&!entry(start+t-1.55)))){
             put(t+1.5,s*1.32,1.64,.055,1.4,.055,'#3f4239');
-            put(t+1.5,s*1.32,2.43,.19,.26,.19,night?'#ffcc79':'#ebdfbd',lights);
+            put(t+1.5,s*1.32,2.43,.19,.26,.19,'#ffffff',lights);
             put(t+1.5,s*1.32,2.59,.28,.055,.28,'#373a30');
             for(let q=-2;q<=2;q++)put(t-1.55,s*1.31+q*.055,1.12,.91,.04,.05,pick(plank));
             for(const q of [-1,1])put(t-1.55+q*.33,s*1.31,1.04,.07,.17,.26,'#403e37');
@@ -171,6 +183,7 @@ export function embankments(season,night){
         put(b,walkSide*2.54,1.226,.134,.05,.134,'#9f805a');
         for(const t of [lo,hi]){
           if(t<start||t>start+length)continue;
+          if(i===3 && Math.abs(t-total+springSite.setback)<springSite.halfWidth+.1)continue;
           for(let k=0;k<6;k++)put(t-start+(k-2.5)*.135,walkSide*1.38,1.012,.132,.048,.93,pick(plank));
         }
       }

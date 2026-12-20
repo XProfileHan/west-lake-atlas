@@ -1,0 +1,67 @@
+西湖图志 · West Lake Atlas
+https://github.com/XProfileHan/west-lake-atlas
+
+独立模型与贴图 / 3D model and textures
+------------------------------------
+
+断桥模型 Duanqiao.glb 及其内嵌贴图 © 2026 XProfileHan
+SPDX-License-Identifier: CC-BY-4.0
+
+XProfileHan 将上述原创模型及贴图按知识共享署名 4.0 国际许可协议授权。
+分享原件或改编作品时，请保留适当的署名、来源及许可链接，并标明修改。
+本授权仅涵盖作者有权许可的部分。完整条款以许可协议法律文本为准。
+
+Duanqiao.glb and its embedded textures are licensed under the
+Creative Commons Attribution 4.0 International License.
+https://creativecommons.org/licenses/by/4.0/
+https://creativecommons.org/licenses/by/4.0/legalcode.zh-hans
+
+署名示例 / Suggested credit
+
+西湖图志 · 断桥模型 © 2026 XProfileHan
+https://github.com/XProfileHan/west-lake-atlas/blob/main/public/Duanqiao.glb
+CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+
+第三方数据 / Third-party data
+-----------------------------
+
+第三方数据和软件依赖沿用各自的许可。项目的 MIT 与 CC BY 4.0 授权
+不改变这些条款。
+
+湖面、堤岸与道路 / Lake, causeways and roads
+© OpenStreetMap contributors, Open Database License (ODbL) 1.0
+https://www.openstreetmap.org/copyright
+https://opendatacommons.org/licenses/odbl/1-0/
+OpenFreeMap https://openfreemap.org/
+© OpenMapTiles https://openmaptiles.org/
+
+地形高程 / Terrain tiles
+Mapzen Terrain Tiles on AWS
+https://registry.opendata.aws/terrain-tiles/
+Global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey.
+https://github.com/tilezen/joerd/blob/master/docs/attribution.md
+
+项目源码与配套文档文字 / Original code and accompanying documentation text
+-------------------------------------------------------------------------
+
+MIT License
+
+Copyright (c) 2026 XProfileHan
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
