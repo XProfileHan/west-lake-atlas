@@ -1,6 +1,8 @@
 import {landmarkViews} from './Landmarks.jsx';
 import { FreeCamera } from './FreeCamera.jsx';
 import { spans, springSite } from './bridges.js';
+import { lotusView } from './Yudai.js';
+import { autumnView } from './AutumnMoon.js';
 import React, { Component, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Canvas, useFrame } from '@react-three/fiber';
@@ -20,8 +22,8 @@ const verticalScale = .34;
 // Only override the parts of the environment associated with the view.
 const scenery = {
   spring:{season:'春',time:'dawn',fit:.92},
-  lotus:{season:'夏',offset:[-16,38,52]},
-  moon:{season:'秋',time:'night',offset:[12,13,38]},
+  lotus:{season:'夏',fit:.65},
+  moon:{season:'秋',time:'night',fit:.89},
   snow:{season:'冬',fit:1.55},
   fish:{offset:[31,44,-38]},
   oriole:{offset:[-53,28,19]},
@@ -44,7 +46,9 @@ function scenicView(id,landmarks){
     // Look through the open path from the east, towards the inscription.
     const c=Math.cos(springSite.yaw),s=Math.sin(springSite.yaw);
     focus=[x,3.21,z,9.4*s-3.28*c,1.14,9.4*c+3.28*s,1.01];
-  }else if(id==='snow') focus=[638,1.35,168,18,11,25];
+  }else if(id==='lotus') focus=lotusView;
+  else if(id==='moon') focus=autumnView(window.innerWidth/window.innerHeight);
+  else if(id==='snow') focus=[638,1.35,168,18,11,25];
   else if(id==='sunset') focus=landmarks.leifeng;
   else if(id==='moons') focus=landmarks.moons;
   else focus=[x,ground(x,z)*verticalScale+1.5,z,...offset];

@@ -4,6 +4,21 @@ import {lightingShader} from './timeOfDay.js';
 // Both the background and the reflected ray on the lake use this sky.
 // In low light warm colours gather near the horizon and towards the sun.
 export const skyShader=`
+  // The sky and the reflected rays share the same world-space moon.
+  const vec3 moonDirection=normalize(vec3(.202,.158,-1.));
+  const vec3 lunarTint=vec3(.81,.89,1.);
+  vec3 moonRadiance(vec3 ray,float clouds){
+    float d=length(ray-moonDirection);
+    vec3 halo=lunarTint*(.082*exp(-d*8.)+.34*exp(-d*54.));
+    if(d>.021)return halo;
+    vec2 p=(ray.xy-moonDirection.xy)/.018;
+    float disc=1.-smoothstep(.0172,.0185,d);
+    float rock=texture2D(waves,p*.042+.372).b*.57+texture2D(waves,p*.103+.49).b*.29
+      +texture2D(waves,p*.33).b*.14;
+    float maria=smoothstep(.39,.63,rock);
+    vec3 face=vec3(1.,.916,.766)*(.495+.633*maria-.14*dot(p,p));
+    return halo+face*disc*(1.-.12*clouds);
+  }
   vec3 skyRadiance(vec3 ray,float clouds){
     float high=smoothstep(-.06,.49,ray.y);
     float facing=max(0.,dot(ray,daylight.sun));
@@ -15,6 +30,10 @@ export const skyShader=`
     vec3 cloud=mix(daylight.cloud,daylight.zenith,warm*high*.74);
     sky=mix(sky,cloud,clouds*(.38+.3*high));
     sky+=daylight.sunlight*warm*(.37*glow+.69*pow(facing,110.))*(1.-.57*clouds);
+    if(daylight.moon>.5){
+      sky+=moonRadiance(ray,clouds);
+      sky+=lunarTint*(.018+.04*clouds)*band;
+    }
     return sky;
   }
 `;

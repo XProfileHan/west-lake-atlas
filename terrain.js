@@ -1,7 +1,8 @@
 import {overview as roads} from './scenicRoads.js';
 import { spans } from './bridges.js';
+import { bridgeCenter,bridgeYaw } from './Yudai.js';
 import shoreRim from './shoreline.json';
-import { suBridges } from './data.js';
+import { suBridges,moonCourt } from './data.js';
 import { dikeGeometry, lakeGeometry } from './map-geometry.js';
 
 export const width = 1100;
@@ -103,6 +104,18 @@ export function lakeMask() {
     ctx.fillRect(-span.length*.26,-4.2,span.length*.52,8.4);
     ctx.restore();
   }
+  // The atlas rounds off the narrow side channels under Yudai Bridge.
+  ctx.save();
+  ctx.translate(bridgeCenter[0],bridgeCenter[2]);
+  ctx.rotate(-bridgeYaw);
+  ctx.fillRect(-2.52,-1.65,5.04,3.3);
+  ctx.restore();
+  // Reopen the rectangular pool enclosed by the raised gallery and bridges.
+  ctx.save();
+  ctx.translate(moonCourt.x,moonCourt.z);
+  ctx.rotate(-moonCourt.yaw);
+  ctx.fillRect(-6.55,-5.39,13.1,10.36);
+  ctx.restore();
   // The Bai Causeway mesh replaces the broad shoreline on the base map.
   ctx.save();
   ctx.translate(638,168);

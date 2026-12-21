@@ -35,7 +35,7 @@ export function waveSlopes() {
 }
 
 export const lakeShader = `
-  uniform sampler2D waves, reflection, mask;
+  uniform sampler2D reflection, mask;
   uniform vec2 resolution;
   uniform float time;
   uniform vec3 lake;
@@ -110,6 +110,13 @@ export const lakeShader = `
     float streak=pow(alignment,78.)*pow(max(0.,1.-across),24.);
     glint+=daylight.lowSun*streak*(.32+1.64*smoothstep(.14,.65,slopes.y+.27));
     sea+=daylight.sunlight*(1.-.66*clouds)*glint;
+    if(daylight.moon>.5){
+      float facingMoon=max(0.,dot(ray,moonDirection));
+      float crossMoon=abs(dot(ray.xz,vec2(-moonDirection.z,moonDirection.x)));
+      float path=pow(facingMoon,45.)*exp(-crossMoon*(58.+64.*incidence));
+      sea+=lunarTint*path*(.07+.72*smoothstep(.48,.93,swell.b+.5+slopes.y));
+      sea+=vec3(1.,.94,.81)*pow(facingMoon,2300.)*.83;
+    }
     vec2 screen=gl_FragCoord.xy/resolution;
     vec2 bend=vec2(dot(slopes,vec2(viewMatrix[0][0],viewMatrix[2][0])),slopes.y);
     vec4 mirror=texture2D(reflection,screen+bend*vec2(.0055,.008)*close);

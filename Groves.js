@@ -1,5 +1,6 @@
 import {BufferGeometry,Float32BufferAttribute,Vector3} from 'three';
-import roads,{islandWalks} from './scenicRoads.js';
+import roads,{islandWalks,lotusWalks,yudaiSpan} from './scenicRoads.js';
+import {moonCourt} from './data.js';
 
 export function randomStream(seed){
   return ()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
@@ -68,7 +69,7 @@ export function planting(terrain,mask){
     if(line[0][0]>500&&line[0][0]<581&&line[0][1]>346&&line[0][1]<500)ctx.lineWidth=1.25;
     ctx.stroke();
   }
-  for(const line of islandWalks){
+  for(const line of [...islandWalks,...lotusWalks,yudaiSpan]){
     ctx.beginPath();
     ctx.lineWidth=1.55;
     for(const [x,z] of line)ctx.lineTo(x,z);
@@ -152,7 +153,15 @@ export function planting(terrain,mask){
     forest.push({x,y,z,height:Math.max(2.4,11.8+rng()*1.76-y),width:3.2+rng()*2.3,
       species:rng()*.75,seed:rng(),shrub:false});
   }
-  return {sites,forest};
+  // Keep the widened court entrance clear without reseeding the surrounding trees.
+  const c=Math.cos(moonCourt.yaw),s=Math.sin(moonCourt.yaw);
+  const outsideCourt=({x,z})=>{
+    if(x<560||x>581||z<258||z>281)return true;
+    const u=(x-moonCourt.x)*c-(z-moonCourt.z)*s;
+    const v=(x-moonCourt.x)*s+(z-moonCourt.z)*c;
+    return Math.abs(u)>7.1||v< -7.22&&!(Math.abs(u)<1.72&&v> -9.03);
+  };
+  return {sites:sites.filter(outsideCourt),forest:forest.filter(outsideCourt)};
 }
 
 

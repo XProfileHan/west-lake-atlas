@@ -12,6 +12,8 @@
 - **看近景** 点击断桥、苏堤六桥、雷峰塔或保俶塔可以切换到近景。随时点右下角的「回到全湖」恢复初始视角。
 - **看十景** 打开「景点」→「十景」，点击景名或地图标记。镜头会推向观景位置，拖动或缩放可以随时接管。苏堤春晓、曲院风荷、平湖秋月、断桥残雪依次切到春、夏、秋、冬，其他六景保留当前季节。
 - **看苏堤春晓** 清晨的镜头朝向压堤桥南侧的御碑亭，透过桃花与柳丝可以看到碑上的「蘓隄春晓」。你也可以手动切换季节和时段，镜头会留在原地。
+- **看曲院风荷** 从岳湖荷塘向南望，荷花背后是金沙堤上的玉带桥。保持机位切到秋天，看看花瓣落尽后露出的莲蓬。往北移动还能看到穿过荷塘的木曲桥。
+- **看平湖秋月** 从湖面回望孤山，御书楼的暖光映在水中，保俶塔旁是一轮秋月。绕到楼后的水院，沿石桥望向月洞门，可以透过门洞看到外西湖。
 - **看晨昏与月色** 苏堤春晓切到清晨，雷峰夕照和南屏晚钟切到黄昏，平湖秋月和三潭印月切到夜晚。其余景点沿用当前时段。
 - **看四季** 春天看白堤桃花，夏天看苏堤绿荫，秋天看山林变色，冬天看屋檐积雪。每个季节都能切换清晨、白天、黄昏和夜晚，共有 16 种组合。
 - **看游船** 荃桡号、玉津舫和宝石舫沿三条预设航线往返，驶近端点时会减速、转向。
@@ -79,6 +81,8 @@ npm run build -- --base=/west-lake-atlas/
 | 高程、岸线与水面反射 | [terrain.js](terrain.js) · [Mountains.jsx](Mountains.jsx) · [water.js](water.js) |
 | 景区路网与堤桥 | [scenicRoads.js](scenicRoads.js) · [Roads.jsx](Roads.jsx) · [BaiCauseway.js](BaiCauseway.js) · [bridges.js](bridges.js) |
 | 苏堤春晓御碑亭与桃柳 | [SpringDawn.js](SpringDawn.js) |
+| 曲院风荷、玉带桥与荷塘曲桥 | [LotusGarden.jsx](LotusGarden.jsx) · [Yudai.js](Yudai.js) |
+| 平湖秋月水院、月色与倒影 | [AutumnMoon.js](AutumnMoon.js) · [Atmosphere.jsx](Atmosphere.jsx) · [water.js](water.js) |
 | 山林、岸边树木与灌木 | [Woodland.jsx](Woodland.jsx) · [Groves.js](Groves.js) · [SuTrees.js](SuTrees.js) |
 | 双塔、湖中三岛与游船 | [Landmarks.jsx](Landmarks.jsx) · [Cruises.jsx](Cruises.jsx) |
 

@@ -3,7 +3,7 @@ import {Color,Vector3} from 'three';
 // In map coordinates east is +X and south is +Z. These are art-directed
 // lighting presets, independent of the viewer's clock and selected season.
 function period(id,label,options){
-  const result={id,label,...options,sun:new Vector3(...options.sun).normalize()};
+  const result={id,label,...options,moon:Number(id==='night'),sun:new Vector3(...options.sun).normalize()};
   for(const key of ['horizon','zenith','cloud','sunlight','air','mist','landLight','waterLight']){
     result[key]=new Color(options[key]);
   }
@@ -49,7 +49,7 @@ export const periods={
 export const lightingShader=`
   struct Daylight {
     vec3 sun, sunlight, horizon, zenith, cloud, air, mist, landLight, waterLight;
-    float lowSun, lamps;
+    float lowSun, lamps, moon;
   };
   uniform Daylight daylight;
 `;

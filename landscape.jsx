@@ -10,7 +10,10 @@ import { Roads, gradeRoads } from './Roads.jsx';
 import { useGLTF } from '@react-three/drei';
 import { suFinish, suSections, bridgeModel, embankments, spans, stonework, springSite } from './bridges.js';
 import { pavilion, steleFace, tablet, springGarden, gardenFinish } from './SpringDawn.js';
-import { places } from './data.js';
+import { bridgeCenter, bridgeYaw, yudaiBridge, nameBoard, pondTrees, pondWalk, yudaiGrove } from './Yudai.js';
+import { LotusGarden } from './LotusGarden.jsx';
+import { buildCourt, courtFinish, courtTexture, courtTrees, moonGate, leafFinish } from './AutumnMoon.js';
+import { places, moonCourt } from './data.js';
 import { mountainHeight, mountainShader, Rocks } from './Mountains.jsx';
 import { lakeShader, waveSlopes } from './water.js';
 import { IcosahedronGeometry, Matrix4, Vector2, WebGLRenderTarget } from 'three';
@@ -58,7 +61,7 @@ export function Landscape({image, season, period}) {
   const mask=useMemo(()=>lakeMask(),[]);
   const {sites,forest}=useMemo(()=>planting(geometry,mask),[geometry,mask]);
   const banks=useMemo(()=>bridgeGroves(suSections),[]);
-  const woodland=useMemo(()=>forest.concat(banks.sprays),[forest,banks]);
+  const woodland=useMemo(()=>forest.concat(banks.sprays,yudaiGrove()),[forest,banks]);
   const shade=useMemo(()=>new CanvasTexture(treeShade(sites,forest)),[sites,forest]);
   const uniforms = useMemo(()=>{
     const texture = new CanvasTexture(image);
@@ -126,6 +129,7 @@ export function Landscape({image, season, period}) {
   });
   return <>
     <group ref={groveRef}>
+      <LotusGarden mask={mask} season={season}/>
       <Batch geometry={species.limbs} items={banks.limbs}/>
       <Woodland mist={mist} trees={woodland} waves={uniforms.waves} season={season} daylight={uniforms.daylight} period={period}/>
       <TreeBatches groups={groups} shapes={species} mist={mist}/>
@@ -147,7 +151,7 @@ export function Landscape({image, season, period}) {
         gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
         vFogDepth=gl_Position.w;
       }`} fragmentShader={`
-      uniform sampler2D atlas,shade;
+      uniform sampler2D atlas,shade,waves;
       #include <fog_pars_fragment>
       uniform vec3 forest;
       ${lightingShader}
@@ -306,12 +310,87 @@ function SpringDawn({season,shapes}){
   </group>;
 }
 
+function Quyuan({season,period,shapes}){
+  const snow=season.name==='冬';
+  const bridge=useMemo(()=>yudaiBridge(snow),[snow]);
+  const walk=useMemo(()=>pondWalk(snow),[snow]);
+  const trees=useMemo(()=>pondTrees(season),[season]);
+  const board=useMemo(nameBoard,[]);
+  const glow=useMemo(()=>({value:0}),[]);
+  useLayoutEffect(()=>{glow.value=period.lamps;},[glow,period]);
+  const finish=useMemo(()=>shader=>{
+    gardenFinish(shader);
+    shader.uniforms.lanterns=glow;
+    shader.fragmentShader='uniform float lanterns;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+      vec3 toLight=abs(gardenPos)-vec3(1.46,3.085,1.065);
+      outgoingLight+=vec3(1.,.46,.13)*lanterns*diffuseColor.rgb*.47/(.089+dot(toLight,toLight));
+      #include <opaque_fragment>
+    `);
+  },[glow]);
+  useEffect(()=>()=>board.dispose(),[board]);
+  useEffect(()=>()=>bridge.roofs.dispose(),[bridge]);
+  return <group name="曲院风荷">
+    <Batch geometry={shapes.box} items={walk} su/>
+    <group position={bridgeCenter} rotation-y={bridgeYaw} name="玉带晴虹">
+      <Batch geometry={shapes.box} items={bridge.boxes} mist={finish}/>
+      <Batch geometry={shapes.limbs} items={bridge.round} mist={finish}/>
+      <Batch geometry={shapes.limbs} items={bridge.lights} lampColor={period.lampColor}/>
+      <mesh geometry={bridge.roofs}><meshStandardMaterial vertexColors side={2} roughness={.82}/></mesh>
+      <TreeBatches groups={trees} shapes={shapes}/>
+      {[-1,1].map(s=><mesh key={s} position={[0,3.199,s*1.012]} rotation-y={s<0?Math.PI:0}>
+        <planeGeometry args={[.948,.237]}/>
+        <meshStandardMaterial map={board} emissiveMap={board} emissive="#ffb464" emissiveIntensity={period.lamps*.47}/>
+      </mesh>)}
+    </group>
+  </group>;
+}
+
+function AutumnMoon({season,period,shapes}){
+  const snow=season.name==='冬';
+  const model=useMemo(()=>buildCourt(snow),[snow]);
+  const trees=useMemo(()=>courtTrees(season),[season]);
+  const gate=useMemo(moonGate,[]);
+  const board=useMemo(()=>courtTexture(),[]);
+  const stele=useMemo(()=>courtTexture(true),[]);
+  const lights=useMemo(()=>({value:0}),[]);
+  const finish=useMemo(()=>courtFinish(lights),[lights]);
+  const glazing=useMemo(()=>{
+    const apply=courtFinish(lights,true);
+    return shader=>apply(shader);
+  },[lights]);
+  const foliage=useMemo(()=>leafFinish(lights),[lights]);
+  useLayoutEffect(()=>{lights.value=period.lamps;},[lights,period]);
+  useEffect(()=>()=>{board.dispose();stele.dispose();gate.dispose();},[board,stele,gate]);
+  useEffect(()=>()=>model.roofs.dispose(),[model]);
+  return <group name="平湖秋月" position={[moonCourt.x,0,moonCourt.z]} rotation-y={moonCourt.yaw}>
+    <Batch geometry={shapes.box} items={model.boxes} mist={finish}/>
+    <Batch geometry={shapes.limbs} items={model.round} mist={finish}/>
+    <Batch geometry={shapes.box} items={model.windows} mist={glazing}/>
+    <Batch geometry={shapes.box} items={model.bulbs} lampColor={period.lamps?period.lampColor:'#8d6546'}/>
+    <TreeBatches groups={trees} shapes={shapes} mist={foliage}/>
+    <mesh geometry={model.roofs}><meshStandardMaterial vertexColors side={2} roughness={.91} onBeforeCompile={finish}/></mesh>
+    <mesh geometry={gate} position={[0,.63,-1.307]}>
+      <meshStandardMaterial color="#e4dace" emissive="#ffbb77" emissiveIntensity={period.lamps*.064}/>
+    </mesh>
+    {[-1,1].map(s=><group key={s}>
+      <mesh position={[0,2.464,s*1.878]} rotation-y={s<0?Math.PI:0}>
+        <planeGeometry args={[1.55,.386]}/>
+        <meshStandardMaterial map={board} emissiveMap={board} emissive="#ffde99" emissiveIntensity={period.lamps*1.34}/>
+      </mesh>
+      <mesh position={[5.16,1.51,-3.805+s*.11]} rotation-y={s<0?Math.PI:0}>
+        <planeGeometry args={[.585,1.314]}/>
+        <meshStandardMaterial map={stele} emissiveMap={stele} emissive="#ffdcab" emissiveIntensity={period.lamps*.78}/>
+      </mesh>
+    </group>)}
+  </group>;
+}
+
 export function Causeway({season,period}){
   const shapes=useMemo(()=>{
     return {stone:stonework(),
       limbs:new CylinderGeometry(.92,1,1,10),
       veil:foliageGeometry('veil'),lance:foliageGeometry('lance'),
-      blossom:foliageGeometry('blossom'),broad:foliageGeometry('broad'),
+      blossom:foliageGeometry('blossom'),broad:foliageGeometry('broad'),maple:cluster('maple'),
       box:new BoxGeometry(),jindai:jindai()};
   },[]);
   const banks=useMemo(()=>embankments(season),[season]);
@@ -322,6 +401,8 @@ export function Causeway({season,period}){
     <directionalLight position={period.sun} intensity={period.intensity} color={period.sunlight}/>
     <group name="causeway">
       <SpringDawn season={season} shapes={shapes}/>
+      <Quyuan {...{season,period,shapes}}/>
+      <AutumnMoon {...{season,period,shapes}}/>
       <Landmarks period={period} snow={season.name==='冬'}/>
       <Cruises lamps={period.lamps}/>
       <Batch geometry={shapes.box} items={banks.blocks} su/>
