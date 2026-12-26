@@ -6,7 +6,8 @@ import {Landmarks} from './Landmarks.jsx';
 import {cluster,planting,bridgeGroves,growGroves,treeShade,islandEdges} from './Groves.js';
 import { foliageGeometry } from './SuTrees.js';
 import {Cruises} from './Cruises.jsx';
-import {baiCauseway,jindai,deckFinish} from './BaiCauseway.js';
+import {baiCauseway,jindai,deckFinish,deckOffset,bridgeScale} from './BaiCauseway.js';
+import {causewayGeometry,causewayFinish} from './Approaches.js';
 import { Roads, gradeRoads } from './Roads.jsx';
 import { useGLTF } from '@react-three/drei';
 import { suFinish, suSections, bridgeModel, embankments, spans, stonework, springSite } from './bridges.js';
@@ -268,11 +269,6 @@ function Batch({geometry, items, mist, su=false, deck=false, lampColor,vertexCol
   </instancedMesh>;
 }
 
-// The approved asset spans 46 model units. Its ends meet the 26-unit
-// opening in the raised causeway, with the arch foot at water level.
-const bridgeScale=13/23;
-const deckOffset=1.285-1.19*bridgeScale;
-
 function Duanqiao({lamps,snow}){
   const {scene,parser}=useGLTF(import.meta.env.BASE_URL+'Duanqiao.glb');
   const winter=useMemo(()=>({value:0}),[]);
@@ -525,6 +521,9 @@ export function Causeway({season,period,birdsong,bell}){
   const banks=useMemo(()=>embankments(season),[season]);
   const bridges=useMemo(()=>spans.map(span=>({...span,...bridgeModel(span,season.name==='冬')})),[season]);
   const detail=useMemo(()=>baiCauseway(season),[season]);
+  const snow=season.name==='冬';
+  const approaches=useMemo(()=>causewayGeometry(snow),[snow]);
+  useEffect(()=>()=>approaches.dispose(),[approaches]);
   return <>
     <hemisphereLight intensity={period.fill} color={period.ambient} groundColor={period.ground}/>
     <directionalLight position={period.sun} intensity={period.intensity} color={period.sunlight}/>
@@ -536,6 +535,9 @@ export function Causeway({season,period,birdsong,bell}){
       <Jingci {...{season,period,bell,shapes,Batch}}/>
       <Landmarks period={period} snow={season.name==='冬'}/>
       <Cruises lamps={period.lamps}/>
+      <mesh geometry={approaches}>
+        <meshStandardMaterial vertexColors side={2} roughness={.94} onBeforeCompile={causewayFinish}/>
+      </mesh>
       <Batch geometry={shapes.box} items={banks.blocks} su/>
       <Batch geometry={shapes.box} items={banks.lights} lampColor={period.lampColor}/>
       <TreeBatches groups={banks.trees} shapes={shapes}/>

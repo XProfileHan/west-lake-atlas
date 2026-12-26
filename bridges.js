@@ -21,9 +21,9 @@ export const spans=suBridges.map(([id,name],i)=>{
 });
 
 const stone=['#89877e','#aaa69a','#99988d','#aaa89d','#8e8e84'];
-const height=.98;
+export const suHeight=.98;
 export function bridgeModel({radius:r,width:w,length,name},snow){
-  const blocks=[],half=length/2;
+  const blocks=[],half=length/2,height=suHeight;
   const top=x=>height+(r+.59-height)*(.5+.5*Math.cos(x/half*Math.PI));
   const arch=new Shape();
   arch.moveTo(-half,-.55);
@@ -126,30 +126,15 @@ export function embankments(season){
       const length=Math.hypot(dx,dz),yaw=Math.atan2(-dz,dx);
       const project=(t,v)=>[x+(dx*t-dz*v)/length,z+(dz*t+dx*v)/length];
       const south=i===0&&j===1,north=i===6&&j===line.length-1;
-      const slope=(south?.91:north?-.91:0)/length;
+      // The continuous bank mesh carries the deck, planting strips and
+      // masonry right through the bends. Furniture stays on level sections.
       function put(t,v,y,w,h,d,c,items=blocks){
         const [px,pz]=project(t,v);
-        items.push([px,y+slope*t-(south?.91:0),pz,w*Math.hypot(1,slope),h,d,c,Math.atan(slope),yaw]);
+        items.push([px,y,pz,w,h,d,c,0,yaw]);
       }
-      put(length/2,0,.24,length+.16,1.32,3.62,'#57564b');
-      put(length/2,0,.917,length+.1,.085,3.59,snow?'#dde3e3':'#657540');
-      put(length/2,0,.949,length+.06,.062,1.93,snow?'#cdd3d1':'#5e605c');
       for(const s of [-1,1]){
-        put(length/2,s*.985,.968,length+.03,.085,.064,'#98968a');
-        for(let row=0;row<5;row++){
-          for(let t=0;t<length;){
-            const w=Math.min(length-t,.36+random()*.42);
-            put(t+w/2,s*1.81,.16+row*.18,w*.992,.175,.086,row<2?'#555a4d':pick(stone));
-            t+=w;
-          }
-        }
-        const count=Math.ceil(length/.55),step=length/count;
-        for(let k=0;k<count;k++){
-          const t=step*(k+.5);
-          put(t,s*1.74,.949,step-.004,.108,.23,snow?'#eef1ec':pick(stone));
-        }
         if(south||north)continue;
-        for(let t=1.3+random(),k=0;t<length-1.2;t+=2.95+.91*random(),k++){
+        for(let t=(j===1?2.9:1.3)+random(),k=0;t<length-(j===line.length-1?2.9:1.2);t+=2.95+.91*random(),k++){
           if(i===3 && length-t<11.5)continue; // Hand-placed peach and willow trees at the stele
           if(s===walkSide&&entry(start+t))continue;
           const [px,pz]=project(t,s*(1.22+.24*random()));

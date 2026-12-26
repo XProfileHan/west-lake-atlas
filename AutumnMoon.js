@@ -103,8 +103,11 @@ export function buildCourt(snow){
   box(-5.81,.183,1.32,1.34,1.012,1.095,stone[1]);
   box(-5.81,.698,1.32,1.29,.046,1.06,snow?cap:'#474826');
   // The north entrance, bridge and moon gate share one uninterrupted axis.
+  const rise=(floor-.069)/5;
   for(let j=0;j<4;j++){
-    box(0,.483-j*.142,-6.664-j*.289,2.384,.149,.291,cap);
+    const top=floor-(j+1)*rise,z=-6.664-j*.289;
+    box(0,(top-.08)/2,z,2.36,top-.056,.293,stone[j]);
+    box(0,top-.024,z,2.392,.048,.306,cap);
   }
   for(const s of [-1,1]){
     stoneRail(s*.707,-5.29,s*.707,-1.98);

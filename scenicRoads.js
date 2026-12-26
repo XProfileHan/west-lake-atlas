@@ -3,17 +3,33 @@
 import source from './roads.json' with {type:'json'};
 import {bridgePoint} from './data.js';
 
-// Make room for the enlarged GLB's east abutment and its sloping apron.
-// Keep Beishan Street and Shihan Road joined at the same raised-deck crossing.
+// The enlarged bridge and courtyard footprints extend past the mapped paths.
+// Keep the cross streets connected while fitting the last few metres to them.
+export const gushanEnd=[-125.5,3.13];
 const approach=new Map([
   ['632.94,150.68',[11.5,-14.7]],['637.24,150.54',[14.3,-11.4]],
-  ['640.08,151.91',[14.91,-8.3]],['640.48,152.2',[14.99,-7.9]],
-  ['644.98,156.55',[16.12,-1.6]],['645.51,156.69',[16.23,-1.1]],
-  ['646.7,156.76',[16.46,-.1]],['647.89,156.62',[16.83,.7]],
-  ['647.62,156.26',[17.28,.36]]
+  ['640.08,151.91',[16.21,-8.3]],['640.48,152.2',[17.32,-6.1]],
+  ['644.98,156.55',[18.32,-3.9]],['645.51,156.69',[18.58,-2.65]],
+  ['646.7,156.76',[18.63,-.6]],['647.89,156.62',[18.85,.7]],
+  ['652.32,155.03',[20.06,3.67]],['647.62,156.26',[19.56,.43]],
+  ['648.88,153.72',[20.5,.22]],['650.27,152.2',[22,.29]]
 ]);
 const network=source.map(road=>{
   const [kind,name,bridge,line]=road;
+  if(key(line.at(-1))==='567.11,266.59'){
+    const approach=name==='孤山路' ? [[-131.3,3.78],[-128.5,gushanEnd[1]],gushanEnd]
+      : [[-120.75,1],[-121.06,2.68]];
+    return [kind,name,bridge,[...line.slice(0,-1),...approach.map(p=>bridgePoint(...p))]];
+  }
+  // The court paving replaces the part of the footpath under the bridge.
+  if(kind==='trail'&&key(line[0])==='598.65,160.87'){
+    const start=line.findIndex(p=>key(p)==='637.83,152.42');
+    const end=line.findIndex(p=>key(p)==='654.11,156.69');
+    if(start>=0&&end>start)return [kind,name,bridge,[
+      ...line.slice(0,start),bridgePoint(11.92,-12.12),bridgePoint(14,-6.8),
+      bridgePoint(16.7,-2.6),bridgePoint(16.7,3.12),...line.slice(end)
+    ]];
+  }
   if(name!=='北山街'&&name!=='石函路')return road;
   return [kind,name,bridge,line.map(p=>{
     const local=approach.get(key(p));

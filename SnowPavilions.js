@@ -85,14 +85,7 @@ export function snowPavilions(snow){
   }
   terrace(-.975,.24,4.97,2.44,.445);
   terrace(hall.x,.6,4.94,3.16,.536);
-  // Paved verge between the water court and the curved street. Taper its
-  // landward edge at the bend instead of projecting the path into the lake.
-  for(let i=0;i<20;i++){
-    const x=1.25-i*.497;
-    const depth=2.76-.108*i;
-    for(let j=0;j<3;j++)box(x,.014,-.974-depth*(j+.5)/3,.493,.116,depth/3-.005,
-      snow?frost:stones[(i+j)%5]);
-  }
+  // The shared bridge landing now paves the verge up to the curved street.
   // Wrap the tree bed and stone revetment around the bend west of the hall.
   const bank=[[-8.37,-.96,2.17],[-9.38,.13,2.33],[-10.1,.94,2.85],
     [-10.82,2.19,3.72],[-11.51,3.31,4.65],[-14.2,6.57,7.74],[-15.66,8.36,9.27]];

@@ -6,8 +6,15 @@ function randomStream(){
   return ()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
 }
 
-const center=-74;
-const deck=x=>1.285+.86*(1-(x/7)**2);
+// The approved GLB spans 46 model units. Keep both abutments level with
+// its last row of paving and derive the causeway's vertical offset from it.
+export const bridgeScale=13/23;
+export const baiHeight=1.19*bridgeScale;
+export const deckOffset=1.285-baiHeight;
+export const baiBanks=[[-112,-84],[-64,-16]];
+export const center=-74;
+// Ease the arch into the landings without changing the crown or opening.
+const deck=x=>1.285+.86*(1-(x/7)**2)**2;
 export function jindai(){
   const outline=new Shape();
   outline.moveTo(-7,-.6);
@@ -29,14 +36,6 @@ export function baiCauseway(season){
   const snow=season.name==='冬',stone=snow?'#e4ebee':'#aaa69b';
   const pick=list=>list[Math.floor(random()*list.length)];
   const granite=['#848279','#989487','#77766e','#979181'];
-  // Land the apron on the pavement, with a solid stone bed beneath the slope.
-  const run=1.6,drop=.628;
-  const slope=-Math.atan2(drop,run);
-  masonry.push([13+run/2,1.285-drop/2-.065,0,Math.hypot(run,drop)+.04,.14,4.94,stone,slope]);
-  for(let i=0;i<10;i++){
-    const h=.64-drop*(i+.5)/10;
-    masonry.push([13+run*(i+.5)/10,.534+h/2,0,run/10,h,4.87,'#757267']);
-  }
   for(const side of [-1,1]){
     for(let i=-14;i<=14;i++){
       const x=i*.5,y=deck(x),z=side*2.58;
@@ -53,7 +52,7 @@ export function baiCauseway(season){
         Math.atan2(-1.38*Math.cos(a),2.75*Math.sin(a))]);
     }
   }
-  for(const [a,b] of [[-118,center-7],[center+7,-13]]){
+  for(const [a,b] of baiBanks){
     const length=b-a,mid=(a+b)/2;
     masonry.push([mid,.43,0,length,1.64,5.35,'#545447'],
       [mid,1.26,0,length,.05,2.32,snow?'#dee6eb':'#575957']);
@@ -100,7 +99,7 @@ export function deckFinish(shader){
     float grain=fract(52.982*fract(dot(floor((p+deckPos.y*.47)*120.),vec2(.06711,.00584))));
     diffuseColor.rgb*=.87+.26*grain;
     if(deckPos.y<1.36 && p.x<-13. && abs(p.x+74.)>7.){
-      float dx=mod(p.x+(p.x<-74.?116.4:65.4)+1.525,3.05)-1.525;
+      float dx=mod(p.x+(p.x<-74.?110.4:62.4)+1.525,3.05)-1.525;
       float d=length(vec2(dx,abs(p.y)-1.36));
       float flecks=sin(p.x*17.+sin(p.y*22.))*sin(p.y*13.+cos(p.x*8.));
       diffuseColor.rgb*=1.-(.42+.16*flecks)*(1.-smoothstep(.25,1.65,d+.18*flecks));

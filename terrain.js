@@ -1,5 +1,5 @@
 import {overview as roads} from './scenicRoads.js';
-import { spans } from './bridges.js';
+import { spans, suSections } from './bridges.js';
 import { bridgeCenter,bridgeYaw } from './Yudai.js';
 import shoreRim from './shoreline.json';
 import { suBridges,moonCourt,duanqiao,fishSite,peonyHill,jingci,templeLocal } from './data.js';
@@ -101,6 +101,14 @@ export function lakeMask() {
   ctx.lineWidth=10;
   ctx.strokeStyle='white';
   ctx.stroke(new Path2D(dikeGeometry.sudi));
+  // The atlas stroke extends all the way to the street centre. Bank the
+  // sloping ends on land, leaving the open water under the arches intact.
+  ctx.fillStyle='black';
+  for(const [x,z] of [suSections[0][0],suSections.at(-1).at(-1)]){
+    ctx.beginPath();
+    ctx.ellipse(x,z,7,4.1,-.41,0,Math.PI*2);
+    ctx.fill();
+  }
   // Open the water channel under each arch, including the OSM bridge gaps.
   ctx.fillStyle='white';
   for(const span of spans){
@@ -127,6 +135,16 @@ export function lakeMask() {
   ctx.translate(duanqiao.x,duanqiao.z);
   ctx.rotate(-duanqiao.yaw);
   ctx.fillRect(-117,-9,105,18);
+  ctx.fillStyle='black';
+  ctx.beginPath();
+  ctx.ellipse(-119.5,1,3.7,4.5,0,0,Math.PI*2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(12.6,-3);
+  ctx.lineTo(18,-3);
+  ctx.lineTo(21,6.4);
+  ctx.quadraticCurveTo(14,3.8,12.6,2.3);
+  ctx.fill();
   ctx.restore();
   // Pack coverage and signed shore distance together. The two scans run
   // once, so all camera angles and seasons share the same depth field.
@@ -278,7 +296,7 @@ export function ground(x,y) {
   }
   const along = (x-638)*.62-(y-168)*.785;
   const across = (x-638)*.785+(y-168)*.62;
-  if (along>-125 && along<23 && Math.abs(across)<9) return 0;
+  if (along>-130 && along<23 && Math.abs(across)<9) return 0;
   const col=Math.min(width-1,Math.max(0,Math.floor(x)));
   const row=Math.min(height-1,Math.max(0,Math.floor(y)));
   const base=Math.max(0,relief(x,y)-3)*shelf[(row*width+col)*4]/255*Math.max(0,Math.min(1,d/3));

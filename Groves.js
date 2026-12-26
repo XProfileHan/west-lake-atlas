@@ -171,12 +171,17 @@ export function planting(terrain,mask){
       if(u> -12.3&&u<23.8&&v> -8.4&&v<4.4)return false;
     }
     // The enlarged east abutment, path and pavilions have their own planting.
-    if(x>626&&x<653&&z>141&&z<168){
+    if(x>626&&x<656&&z>141&&z<168){
       const dx=x-duanqiao.x,dz=z-duanqiao.z;
       const u=dx*cos-dz*sin,v=dx*sin+dz*cos;
-      if(u>7.2&&u<15.08&&v> -13.86&&v<3.12)return false;
+      if(u>7.2&&u<18.9&&v> -13.86&&v<3.85)return false;
     }
-    if(x<560||x>581||z<258||z>281)return true;
+    if(Math.abs(z-281)<7&&Math.abs(x-438.62-(z-276.08)*.286)<2.3)return false;
+    if(Math.abs(z-632)<5&&Math.abs(x-547.59-(z-635.75)*.372)<2.55)return false;
+    if(x<554||x>581||z<250||z>281)return true;
+    const along=(x-duanqiao.x)*cos-(z-duanqiao.z)*sin;
+    const across=(x-duanqiao.x)*sin+(z-duanqiao.z)*cos;
+    if(along> -129&&along< -110&&Math.abs(across-Math.min(3.13,(-along-112)*.31))<2.96)return false;
     const u=(x-moonCourt.x)*c-(z-moonCourt.z)*s;
     const v=(x-moonCourt.x)*s+(z-moonCourt.z)*c;
     return Math.abs(u)>7.1||v< -7.22&&!(Math.abs(u)<1.72&&v> -9.03);
@@ -296,9 +301,9 @@ export function bridgeGroves(sections){
       for(const s of [-1,1]){
         const start=j===1,end=j===line.length-1;
         const mature=t=>camphor(position(s,t,1.35,.93),.78+rng()*.63,angle+s*1.57);
-        if(start)mature(.46+rng()*1.25);
-        if(end&&i!==3)mature(length-.46-rng()*1.25);
-        for(const distance of [1.8,3.5]){
+        if(start)mature(2.96+rng()*1.25);
+        if(end&&i!==3)mature(length-2.96-rng()*1.25);
+        for(const distance of [3.3,4.5]){
           if(start)canopy(position(s,distance,1.35,1.79),3.05,2.24,.12+rng()*.4);
           if(end&&i!==3)canopy(position(s,length-distance,1.35,1.79),3.05,2.24,.12+rng()*.4);
         }
@@ -306,6 +311,7 @@ export function bridgeGroves(sections){
         for(let t=.18;t<length;t+=.34+rng()*.68){
           if(i===3&&length-t<11.5)continue;
           const approach=Math.min(start?t:99,end?length-t:99);
+          if(approach<2.65)continue;
           if(approach>4&&rng()<.62)continue;
           const h=.39+rng()*(approach<4?1.53:.56);
           if(approach<4&&s!==(i===0?1:-1)){
