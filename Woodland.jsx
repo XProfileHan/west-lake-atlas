@@ -145,7 +145,7 @@ export function Woodland({trees,season,period,daylight,waves,mist}){
           float n=tone.x*3.999;
           vec2 sunAxis=(mat3(viewMatrix)*daylight.sun).xy;
           float rim=max(0.,dot(position.xy,sunAxis));
-          vec3 light=daylight.landLight+daylight.sunlight*(rim*daylight.lowSun*.94);
+          vec3 light=daylight.landLight+daylight.sunlight*(rim*daylight.lowSun*(.94-.54*daylight.afterglow));
           tint=mix(colors[int(n)],colors[int(n)+1],fract(n))*tone.y*light;
           porosity=max(0.,tone.z-1.);
           tint*=mix(1.,.84,min(tone.z,1.));

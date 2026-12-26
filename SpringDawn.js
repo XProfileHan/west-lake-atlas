@@ -7,7 +7,7 @@ import { plantShoreTree } from './SuTrees.js';
 const deck=1.145;
 export const tablet={width:.94,height:2.24,depth:.32,bottom:deck+.18};
 
-export function steleFace(){
+export function steleFace(inscription='蘓隄春晓'){
   const canvas=document.createElement('canvas');
   canvas.width=512;canvas.height=1220;
   const ctx=canvas.getContext('2d');
@@ -42,8 +42,8 @@ export function steleFace(){
   ctx.strokeStyle='#8b362b';ctx.lineWidth=5;ctx.strokeRect(233,259,46,46);
   ctx.fillStyle='#8b362b';ctx.font='36px serif';ctx.fillText('御',256,283);
   ctx.font='bold 182px KaiTi,STKaiti,"Kaiti SC",FangSong,serif';
-  // The inscription uses the variant 蘓 and the left-ear radical in 隄.
-  for(const [i,char] of [...'蘓隄春晓'].entries()){
+  // The Su inscription uses the variant 蘓 and the left-ear radical in 隄.
+  for(const [i,char] of [...inscription].entries()){
     ctx.save();ctx.translate(254+[4,-7,3,-1][i],402+193*i);ctx.rotate([-.06,.035,-.05,.025][i]);
     ctx.fillStyle='#efe3bf';ctx.fillText(char,2,3);
     ctx.fillStyle='#752e23';ctx.fillText(char,0,0);

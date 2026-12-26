@@ -12,7 +12,7 @@ export function autumnView(aspect){
   return [cx+target*cos,2.75,cz-target*sin,-21.4*Math.sin(bearing),-.26,21.4*Math.cos(bearing),1.34];
 }
 
-export function courtTexture(stele=false){
+export function courtTexture(stele=false,title='平湖秋月'){
   const canvas=document.createElement('canvas');
   canvas.width=stele?318:820;canvas.height=stele?808:204;
   const {width:w,height:h}=canvas,ctx=canvas.getContext('2d');
@@ -28,8 +28,8 @@ export function courtTexture(stele=false){
   ctx.shadowColor='#27160d';ctx.shadowOffsetY=4;
   ctx.font='bold 146px KaiTi,STKaiti,"Kaiti SC",serif';
   ctx.fillStyle=stele?'#ded8c3':'#f5d288';
-  for(const [i,letter] of [...'平湖秋月'].entries()){
-    ctx.fillText(letter,stele?w/2:w-123-191*i,stele?137+i*179:h/2+5);
+  for(const [i,letter] of [...title].entries()){
+    ctx.fillText(letter,stele?w/2:w/2+191*((title.length-1)/2-i),stele?137+i*179:h/2+5);
   }
   const map=new CanvasTexture(canvas);
   map.colorSpace=SRGBColorSpace;
@@ -299,7 +299,7 @@ export function courtTrees(season){
 
 // Low, spreading maples frame the stone bridge and the west terrace.
 // The leaf stream is independent so bare branches keep their winter positions.
-function maple(trees,season,x,z,scale,seed){
+export function maple(trees,season,x,z,scale,seed,y=.61){
   const random=randomStream(seed),leaves=randomStream(seed+57);
   const tints={春:['#91b448','#acf073','#82b245'],夏:['#336c37','#709246','#567839'],
     秋:['#bd3a14','#e14b12','#c15b1a','#f79425','#ac2618']}[season];
@@ -309,7 +309,7 @@ function maple(trees,season,x,z,scale,seed){
     trees.limbs.push([mid.x,mid.y,mid.z,w,diff.length()+w*.56,w,'#49362a',
       -Math.atan2(Math.hypot(diff.x,diff.z),diff.y),Math.atan2(-diff.z,diff.x)]);
   }
-  const root=new Vector3(x,.61,z),base=step(root,1.71,.124,.74),fork=step(base,.51,.24,.596);
+  const root=new Vector3(x,y,z),base=step(root,1.71,.124,.74),fork=step(base,.51,.24,.596);
   limb(root,base,.145);limb(base,fork,.117);
   for(let i=0;i<8;i++){
     const a=i*2.4+random()*.4;

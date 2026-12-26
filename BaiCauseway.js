@@ -29,7 +29,14 @@ export function baiCauseway(season){
   const snow=season.name==='冬',stone=snow?'#e4ebee':'#aaa69b';
   const pick=list=>list[Math.floor(random()*list.length)];
   const granite=['#848279','#989487','#77766e','#979181'];
-  masonry.push([14.1,.956,0,2.32,.14,4.94,stone,-.282]);
+  // Land the apron on the pavement, with a solid stone bed beneath the slope.
+  const run=1.6,drop=.628;
+  const slope=-Math.atan2(drop,run);
+  masonry.push([13+run/2,1.285-drop/2-.065,0,Math.hypot(run,drop)+.04,.14,4.94,stone,slope]);
+  for(let i=0;i<10;i++){
+    const h=.64-drop*(i+.5)/10;
+    masonry.push([13+run*(i+.5)/10,.534+h/2,0,run/10,h,4.87,'#757267']);
+  }
   for(const side of [-1,1]){
     for(let i=-14;i<=14;i++){
       const x=i*.5,y=deck(x),z=side*2.58;
@@ -49,7 +56,7 @@ export function baiCauseway(season){
   for(const [a,b] of [[-118,center-7],[center+7,-13]]){
     const length=b-a,mid=(a+b)/2;
     masonry.push([mid,.43,0,length,1.64,5.35,'#545447'],
-      [mid,1.26,0,length,.05,2.32,snow?'#b6bcbc':'#575957']);
+      [mid,1.26,0,length,.05,2.32,snow?'#dee6eb':'#575957']);
     for(const side of [-1,1]){
       masonry.push([mid,1.255,side*1.54,length,.07,.76,snow?stone:'#687735']);
       for(const z of [1.17,1.91]) masonry.push([mid,1.3,side*z,length,.083,.066,stone]);
@@ -67,7 +74,7 @@ export function baiCauseway(season){
       }
       for(let i=0;a+1.6+i*3.05<b-.8;i++){
         const x=a+1.6+i*3.05+random()*.28-.14,z=side*(1.47+random()*.12);
-        plantShoreTree(trees,season,x,z,0,side,i,1.26);
+        plantShoreTree(trees,season,x,z,0,side,i,1.26,x> -38);
         if(i%3===1){
           const lx=x+1.45;
           masonry.push([lx,1.93,z,.055,1.3,.055,'#383831'],[lx,2.85,z,.27,.045,.27,'#35372d']);

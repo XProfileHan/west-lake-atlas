@@ -4,6 +4,7 @@ import {BufferGeometry,Color,CylinderGeometry,DoubleSide,Float32BufferAttribute,
 import {randomStream} from './Groves.js';
 import {lakePoint} from './Yudai.js';
 import {lotusWalks} from './scenicRoads.js';
+import {bridgePoint,duanqiao} from './data.js';
 
 const tau=Math.PI*2;
 
@@ -142,7 +143,22 @@ function beds(mask){
   return points;
 }
 
-function plants(sites,season){
+// Two broken stands of old lotus against the north parapet. Keep the arch
+// and the water in front of the stele clear, even at the summer leaf radius.
+function bridgeBeds(){
+  const rng=randomStream(311),sites=[];
+  for(const [u,v,w,d,count] of [[-11,-5.67,7.56,2.58,272],[-9,-8.92,4.8,1.42,105],
+    [5.34,-5.95,2.28,2.47,74],[4.85,-9.43,2.07,1.42,42]]){
+    for(let j=0;j<count;j++){
+      const a=rng()*tau,r=Math.sqrt(rng());
+      const [x,z]=bridgePoint(u+w*r*Math.cos(a),v+d*r*Math.sin(a));
+      sites.push({x,z,seed:Math.floor(rng()*1e8)});
+    }
+  }
+  return sites;
+}
+
+function plants(sites,season,byBridge=false){
   const groups={stem:[],leaf:[],pad:[],open:[],half:[],bud:[],pod:[]};
   const spring=season==='春',fall=season==='秋',winter=season==='冬';
   const colors=fall?['#9c8634','#918844','#785633','#a76c28','#648244']:
@@ -159,7 +175,13 @@ function plants(sites,season){
   for(const {x,z,seed,near} of sites){
     const rng=randomStream(seed),age=rng(),spin=rng()*tau;
     if(winter||fall&&age<.24){
-      if(age<.045)flower(x,z,.41+.34*rng(),.194,'pod',rng());
+      if(byBridge&&winter){
+        const h=.135+rng()*.475,tilt=.12+rng()*.67;
+        groups.stem.push([x,-.016,z,.009,h,.009,'#76583d',spin,tilt]);
+        const dx=Math.sin(spin)*h*Math.sin(tilt),dz=Math.cos(spin)*h*Math.sin(tilt);
+        if(age<.156)groups.pod.push([x+dx,h*Math.cos(tilt)-.021,z+dz,.23,.23,.23,'#cec5b3',spin,tilt+.31]);
+        else if(age<.52)groups.stem.push([x+dx,h*Math.cos(tilt)-.019,z+dz,.008,.17,.008,'#b09d7d',spin,1.75+rng()*.76]);
+      }else if(age<.045)flower(x,z,.41+.34*rng(),.194,'pod',rng());
       else if(age<.171)groups.stem.push([x,-.018,z,.008,.16+.51*rng(),.008,'#785c3c',spin,.21]);
       continue;
     }
@@ -175,7 +197,7 @@ function plants(sites,season){
         stage<.32?'bud':stage<.56?'half':'open',rng());
     }
   }
-  if(!spring)for(const [u,v,y,r,kind,turn,tilt] of [
+  if(!spring&&!byBridge)for(const [u,v,y,r,kind,turn,tilt] of [
     [-2.14,-11.48,1.036,.238,'open',.515,.438],[1.47,-9.66,.93,.207,'half',.76,.27],
     [-3.42,-9.78,.92,.176,'bud',.53,.18],[.44,-10.83,.797,.171,'bud',.18,-.13],
     [2.06,-11.12,.875,.219,'open',.08,-.33],[-1.15,-7.95,.91,.19,'half',.31,.19],
@@ -266,9 +288,12 @@ function Stands({items,geometry,coarse,finish,kind}){
 
 export function LotusGarden({mask,season}){
   const root=useRef();
+  const north=useRef();
   const time=useMemo(()=>({value:0}),[]);
   const sites=useMemo(()=>beds(mask),[mask]);
+  const broken=useMemo(bridgeBeds,[]);
   const groups=useMemo(()=>plants(sites,season.name),[sites,season]);
+  const reeds=useMemo(()=>plants(broken,season.name,true),[broken,season]);
   const finish=useMemo(()=>pondShader(time),[time]);
   const geometry=useMemo(()=>({
     stem:new CylinderGeometry(.8,1,1,5,1,true).translate(0,.5,0),
@@ -282,9 +307,12 @@ export function LotusGarden({mask,season}){
     time.value+=delta;
     const p=camera.position;
     root.current.visible=Math.hypot(p.x-430,p.y,p.z-311)<120*camera.zoom+32;
+    north.current.visible=Math.hypot(p.x-duanqiao.x,p.y,p.z-duanqiao.z)<91*camera.zoom+23;
   },-1);
-  return <group ref={root} name="岳湖荷塘">
-    {groups.map(({key,kind,items})=>
-      <Stands key={key} kind={kind} geometry={geometry[kind]} coarse={geometry[kind+'Far']} items={items} finish={finish}/>)}
-  </group>;
+  const stands=({key,kind,items})=>
+    <Stands key={key} kind={kind} geometry={geometry[kind]} coarse={geometry[kind+'Far']} items={items} finish={finish}/>;
+  return <>
+    <group ref={root} name="岳湖荷塘">{groups.map(stands)}</group>
+    <group ref={north} name="北里湖断桥荷区">{reeds.map(stands)}</group>
+  </>;
 }

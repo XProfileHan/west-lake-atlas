@@ -1,20 +1,26 @@
-import {landmarkViews} from './Landmarks.jsx';
+import {landmarkViews, sunsetView} from './Landmarks.jsx';
 import { FreeCamera } from './FreeCamera.jsx';
 import { spans, springSite } from './bridges.js';
 import { lotusView } from './Yudai.js';
 import { autumnView } from './AutumnMoon.js';
-import React, { Component, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { snowView } from './BrokenBridge.js';
+import { willowView } from './WillowShore.js';
+import { fishView } from './FishPond.js';
+import { peaksView } from './TwinPeaks.jsx';
+import { bellView } from './Jingci.jsx';
+import { poolsView } from './ThreePools.jsx';
+import React, { Component, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Canvas, useFrame } from '@react-three/fiber';
 
 import { Vector3 } from 'three';
 import { Landscape, Causeway, seasons } from "./landscape.jsx";
-import { periods } from './timeOfDay.js';
-import { Sunrise, Sun, Sunset, Moon, ChevronRight, CircleHelp, Layers3, MapPin, Minus, Mountain, Plus, ScanLine, Waves, X } from 'lucide-react';
-import { groups, places } from './data.js';
+import { periods, leifengDusk, peakLight, jingciDusk, poolsNight } from './timeOfDay.js';
+import { Sunrise, Sun, Sunset, Moon, CircleHelp, Layers3, Minus, Mountain, Plus, ScanLine, Volume2, VolumeX } from 'lucide-react';
+import { places } from './data.js';
+import { PlaceIndex } from './PlaceIndex.jsx';
 import { ground, height, loadElevation, paint, width } from './terrain.js';
 
-const filters = [['all','全部'],['causeway','堤岸'],['island','三岛'],['scenery','十景'],['landmark','地标']];
 const timeIcons = {dawn:Sunrise,day:Sun,dusk:Sunset,night:Moon};
 const defaultMarkers = new Set(['broken','gushan','baidi','sudi','yang','zhao','xiaoying','huxin','ruan','leifeng','bao']);
 const verticalScale = .34;
@@ -24,22 +30,17 @@ const scenery = {
   spring:{season:'春',time:'dawn',fit:.92},
   lotus:{season:'夏',fit:.65},
   moon:{season:'秋',time:'night',fit:.89},
-  snow:{season:'冬',fit:1.55},
-  fish:{offset:[31,44,-38]},
-  oriole:{offset:[-53,28,19]},
-  sunset:{time:'dusk',fit:.7},
-  peaks:{offset:[94,65,86]},
-  bell:{time:'dusk',offset:[-18,33,-65]},
-  moons:{time:'night'}
+  snow:{season:'冬',time:'day',fit:1.13},
+  oriole:{season:'春',time:'dawn',fit:.36},
+  fish:{season:'春',time:'day',fit:.39},
+  sunset:{time:'dusk',fit:.34,lighting:{dusk:leifengDusk}},
+  peaks:{time:'dawn',fit:.34,lighting:peakLight,panorama:{max:1.24}},
+  bell:{time:'dusk',fit:.34,lighting:{dusk:jingciDusk},panorama:{view:bellView}},
+  moons:{season:'秋',time:'night',fit:.34,lighting:{night:poolsNight},panorama:{view:poolsView}}
 };
 
-function placeSubtitle([id,,group]){
-  const scene=scenery[id];
-  return [groups[group],scene?.season,periods[scene?.time]?.label].filter(Boolean).join(' · ');
-}
-
 function scenicView(id,landmarks){
-  const {fit=1.15,offset}=scenery[id];
+  const {fit=1.15,offset,lighting,panorama}=scenery[id];
   const [,,,x,z]=places.find(place=>place[0]===id);
   let focus;
   if(id==='spring'){
@@ -48,11 +49,15 @@ function scenicView(id,landmarks){
     focus=[x,3.21,z,9.4*s-3.28*c,1.14,9.4*c+3.28*s,1.01];
   }else if(id==='lotus') focus=lotusView;
   else if(id==='moon') focus=autumnView(window.innerWidth/window.innerHeight);
-  else if(id==='snow') focus=[638,1.35,168,18,11,25];
-  else if(id==='sunset') focus=landmarks.leifeng;
-  else if(id==='moons') focus=landmarks.moons;
+  else if(id==='snow') focus=snowView(window.innerWidth/window.innerHeight);
+  else if(id==='oriole') focus=willowView(window.innerWidth/window.innerHeight);
+  else if(id==='fish') focus=fishView(window.innerWidth/window.innerHeight);
+  else if(id==='sunset') focus=sunsetView(window.innerWidth/window.innerHeight);
+  else if(id==='peaks') focus=peaksView(window.innerWidth/window.innerHeight);
+  else if(id==='bell') focus=bellView(window.innerWidth/window.innerHeight);
+  else if(id==='moons') focus=poolsView(window.innerWidth/window.innerHeight);
   else focus=[x,ground(x,z)*verticalScale+1.5,z,...offset];
-  return {focus,portraitFit:fit,scenic:true};
+  return {focus,portraitFit:fit,scenic:true,lighting,panorama};
 }
 
 function Marker({ place, selected, onSelect }) {
@@ -113,6 +118,37 @@ function FlatMap({ image, markers, selected, onSelect, command }) {
   </div>;
 }
 
+function useSiteAudio(active,level){
+  const ref=useRef(null),quiet=useRef(false);
+  const [playing,setPlaying]=useState(false);
+  const play=()=>{
+    ref.current.volume=level;
+    ref.current.play().catch(()=>setPlaying(false));
+  };
+  useEffect(()=>{
+    const track=ref.current;
+    if(!active){track.pause();return}
+    const visibility=()=>{
+      if(document.hidden)track.pause();
+      else if(!quiet.current)play();
+    };
+    document.addEventListener('visibilitychange',visibility);
+    return ()=>document.removeEventListener('visibilitychange',visibility);
+  },[active]);
+  return {
+    ref,playing,
+    events:{onPlaying:()=>setPlaying(true),onPause:()=>setPlaying(false)},
+    enter(){
+      ref.current.currentTime=0;
+      if(!quiet.current)play();
+    },
+    toggle(){
+      quiet.current=playing;
+      if(playing)ref.current.pause();else play();
+    }
+  };
+}
+
 function App({ elevationAvailable }) {
   const [season,setSeason] = useState(seasons[0]);
   const [period,setPeriod] = useState(periods.day);
@@ -123,17 +159,27 @@ function App({ elevationAvailable }) {
   const [help,setHelp] = useState(false);
   const [command,setCommand] = useState({});
   const [flat,setFlat] = useState(false);
+  const inWillows=selected==='oriole'&&!!closeUp&&!flat;
+  const inTemple=selected==='bell'&&!!closeUp&&!flat;
+  const birds=useSiteAudio(inWillows,.68);
+  const bell=useSiteAudio(inTemple,.73);
+  const sound=inWillows?birds:inTemple?bell:null;
+  const soundLabel=(sound?.playing?'关闭':'播放')+(inTemple?'钟声':'莺鸣');
+  const lighting=closeUp?.lighting?.[period.id]??period;
   const markerNodes = useRef(new Map());
-  const indexList = useRef(null);
+  const indexButton = useRef(null);
   const image = useMemo(()=>paint(flat),[flat]);
   const active = places.find(place=>place[0]===selected);
-  const filtered = places.filter(place=>filter==='all' || place[2]===filter);
-  const markers = filtered.filter(place=>filter!=='all'||defaultMarkers.has(place[0])||place[0]===selected);
-  const shownMarkers = active && !markers.includes(active) ? [...markers,active] : markers;
+  const shownMarkers = places.filter(([id,,category])=>filter==='all'
+    ? defaultMarkers.has(id)||id===selected : category===filter);
+  const closeIndex = () => {
+    setPanel(false);
+    indexButton.current?.focus({preventScroll:true});
+  };
   const inspect = view => {
     setCommand({});
     setHelp(false);
-    setPanel(false);
+    if(panel)closeIndex();
     setCloseUp(view);
   };
   const choose = id => {
@@ -141,24 +187,24 @@ function App({ elevationAvailable }) {
     const landmarks=landmarkViews();
     const focus=landmarks[id];
     const scene=scenery[id];
+    // Play in the selection gesture so touch browsers can grant playback.
+    if(id==='oriole'&&!flat)birds.enter();
+    if(id==='bell'&&!flat)bell.enter();
     if(scene?.season)setSeason(seasons.find(item=>item.name===scene.season));
     if(scene?.time)setPeriod(periods[scene.time]);
     if(!flat && scene) inspect(scenicView(id,landmarks));
-    else if(!flat && focus) inspect({focus,portraitFit:id==='leifeng'?.7:id==='bao'?.58:1.15});
+    else if(!flat && focus) inspect({focus,portraitFit:{leifeng:.7,bao:.58,peony:.59}[id]??1.15});
     else if(!flat && (span || id==='broken')) inspect(span || 'bridge');
     else {setCloseUp(false);setPanel(true);}
     setSelected(id);
   };
-  useLayoutEffect(() => {
-    if (indexList.current) indexList.current.scrollTop = 0;
-  }, [filter, selected]);
   useEffect(()=>{
     const dismiss=event=>{
-      if(event.key==='Escape'){setPanel(false);setHelp(false);}
+      if(event.key==='Escape'){if(panel)closeIndex();setHelp(false);}
     };
     window.addEventListener('keydown',dismiss);
     return ()=>window.removeEventListener('keydown',dismiss);
-  },[]);
+  },[panel]);
   const issue = action => {
     if (action==='reset'){
       setCloseUp(false);
@@ -174,10 +220,10 @@ function App({ elevationAvailable }) {
       <section className="map" aria-label="西湖交互地图">
         <MapBoundary fallback={fallback}>
           <Canvas orthographic frameloop="always" dpr={[1,1.75]} camera={{near:.1,far:3500,position:[520,765,1030]}}>
-            <color attach="background" args={[period.horizon]}/>
-            <fogExp2 attach="fog" args={[period.fog,period.density]}/>
-            <Landscape {...{image,season,period}}/>
-            <Causeway {...{season,period}}/>
+            <color attach="background" args={[lighting.horizon]}/>
+            <fogExp2 attach="fog" args={[lighting.fog,lighting.density]}/>
+            <Landscape image={image} season={season} period={lighting}/>
+            <Causeway season={season} period={lighting} birdsong={birds.ref} bell={bell.ref}/>
             <FreeCamera {...{command,closeUp}}/>
             <ProjectMarkers markerNodes={markerNodes} markers={shownMarkers}/>
           </Canvas>
@@ -195,7 +241,7 @@ function App({ elevationAvailable }) {
 
         <header className="brand">
           <Mountain size={21} strokeWidth={1.6}/><h1>西湖图志</h1>
-          <button aria-expanded={panel} aria-controls="places" onClick={()=>{setPanel(!panel);setHelp(false);}}>
+          <button ref={indexButton} aria-expanded={panel} aria-controls="places" onClick={()=>{setPanel(!panel);setHelp(false);}}>
             <Layers3 size={16}/>景点
           </button>
         </header>
@@ -211,9 +257,13 @@ function App({ elevationAvailable }) {
             })}
           </div>
         </div>
+        <audio ref={birds.ref} {...birds.events} preload="none" loop src={import.meta.env.BASE_URL+'willow-orioles.mp3'}/>
+        <audio ref={bell.ref} {...bell.events} preload="none" loop src={import.meta.env.BASE_URL+'nanping-bell.mp3'}/>
         <div className="map-tools">
           {help && <div className="help-pop">拖动平移，滚轮缩放。按住 Shift 拖动可旋转和俯仰。WASD 移动，E 升 Q 降。触屏用单指平移，双指左右旋转、上下俯仰，捏合缩放。</div>}
           <div className="tool-stack">
+            {sound&&<button type="button" title={soundLabel} aria-label={soundLabel}
+              onClick={sound.toggle}>{sound.playing?<Volume2 size={18}/>:<VolumeX size={18}/>}</button>}
             <button aria-label="地图操作" aria-expanded={help} onClick={()=>setHelp(!help)}><CircleHelp size={18}/></button>
             <button type="button" title="放大" aria-label="放大" onClick={()=>issue('in')}><Plus size={19}/></button>
             <button type="button" title="缩小" aria-label="缩小" onClick={()=>issue('out')}><Minus size={19}/></button>
@@ -223,27 +273,8 @@ function App({ elevationAvailable }) {
         <div className="map-credit"><a href='https://www.openstreetmap.org/copyright' target='_blank' rel='noreferrer'>© OpenStreetMap</a>{elevationAvailable ? ' · AWS Terrain · 部分标记示意' : ' · 高程及部分标记示意'}</div>
       </section>
 
-      <aside id="places" hidden={!panel} className={'sidebar '+(panel?'expanded':'')} aria-label="地图索引">
-        <div className="side-top">
-          <button className="close-panel" type="button" aria-label="收起地图索引" onClick={()=>setPanel(false)}><X size={21}/></button>
-          <h2>景点</h2>
-          <div className="filters" aria-label="景点分类">{filters.map(([key,label])=>
-            <button type="button" key={key} aria-pressed={filter===key} onClick={()=>{setFilter(key);setSelected(null);}}>{label}</button>)}</div>
-        </div>
-        <div className="side-scroll" ref={indexList}>
-          {active && <section className="detail">
-            <button type="button" className="detail-close" aria-label="关闭景点介绍" onClick={()=>setSelected(null)}><X size={17}/></button>
-            <span>{groups[active[2]]}</span><h3>{active[1]}</h3><p>{active[5]}</p>
-          </section>}
-          <div className="list-heading"><strong>地图地点</strong><span>{filtered.length} 处</span></div>
-          {filtered.map(place=><button type="button" key={place[0]} onClick={()=>choose(place[0])}
-            className={'place-row '+(selected===place[0]?'selected':'')} aria-pressed={selected===place[0]}>
-            <span className={'place-icon '+place[2]}>{place[2]==='island'?<Waves size={17}/>:place[2]==='causeway'?<Layers3 size={16}/>:<MapPin size={16}/>}</span>
-            <span className="place-text"><strong>{place[1]}</strong><small>{placeSubtitle(place)}</small></span><ChevronRight size={16}/>
-          </button>)}
-        </div>
-        <footer className="side-footer"><span>湖面 6.38 km² · 景区 59.64 km² · 核心景区 33.23 km²</span></footer>
-      </aside>
+      <PlaceIndex open={panel} {...{filter,setFilter,active,scenery,choose}} onClose={closeIndex}
+        clearSelection={closeUp?null:()=>setSelected(null)}/>
     </div>
   </main>;
 }

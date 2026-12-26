@@ -59,7 +59,7 @@ const palette={
   秋:[['#baa241','#b3a84d','#948c34'],['#b96a2f','#ce9537','#ad4830'],['#b1462d','#9b3828','#d87c38']]
 };
 
-export function plantShoreTree(trees,season,x,z,outX,outZ,index,baseY=.92){
+export function plantShoreTree(trees,season,x,z,outX,outZ,index,baseY=.92,winterDetail=false){
   const rng=stream(4381+Math.round(x*107+z*371));
   const range=(low,high)=>low+(high-low)*rng();
   const pick=list=>list[Math.floor(rng()*list.length)];
@@ -111,6 +111,24 @@ export function plantShoreTree(trees,season,x,z,outX,outZ,index,baseY=.92){
       limb(origin,end,willow?.031:.024);
       if(winter){
         limb(end,grow(end,dir+.4,.14,willow?-.45:.19),.011);
+        // Silhouettes at the east end of Bai Causeway are seen against the lake.
+        // The separate leaf stream keeps the larger branch skeleton unchanged.
+        if(winterDetail){
+          for(let f=-1;f<=1;f++){
+            const a=dir+f*.81+leaves()*.51;
+            const point=grow(end,a,.21+leaves()*.32,.071+leaves()*.19);
+            limb(end,point,.012);
+            if(willow){
+              const drop=Math.min(point.y-baseY-.32,.57+leaves()*1.39);
+              const bend=grow(point,a,.128,-.37*drop);
+              limb(point,bend,.009);
+              limb(bend,grow(bend,a+.41,.036,-drop*.35),.006);
+            }else{
+              limb(point,grow(point,a-.67,.23,.17),.008);
+              limb(point,grow(point,a+.25,.19,.29),.007);
+            }
+          }
+        }
         continue;
       }
       const colors=palette[season.name][kind];

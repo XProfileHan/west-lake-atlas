@@ -35,7 +35,7 @@ function place(camera, view) {
 }
 
 function zoom(camera,factor){
-  camera.zoom=MathUtils.clamp(camera.zoom*factor,.62,8);
+  camera.zoom=MathUtils.clamp(camera.zoom*factor,camera.userData.minZoom,8);
   camera.updateProjectionMatrix();
 }
 
@@ -82,16 +82,48 @@ export function FreeCamera({closeUp,command}){
   const keys=useRef(new Set());
   const direction=useRef(new Vector3());
   const flight=useRef(null);
+  const {width,height}=useThree(state=>state.size);
+  const aspect=width/height;
+  const panorama=useRef(null);
+  function interrupt(){
+    flight.current=null;
+    if(panorama.current)panorama.current.manual=true;
+  }
   useLayoutEffect(()=>{
     const camera=ref.current;
     camera.aspect=canvas.clientWidth/canvas.clientHeight;
+    // A portrait panorama may open wider than the usual zoom limit.
+    const lens=closeUp?.focus?.[6]??1;
+    camera.userData.minZoom=closeUp?.panorama?Math.min(.62,lens*.8):.62;
+    panorama.current=closeUp?.panorama?{ratio:lens/camera.aspect,lens,aspect:camera.aspect,height:canvas.clientHeight,...closeUp.panorama}:null;
     flight.current=null;
     if(closeUp?.scenic && !window.matchMedia('(prefers-reduced-motion: reduce)').matches){
       flight.current=approach(camera,closeUp);
     }else place(camera,closeUp);
   },[closeUp,canvas]);
+  // Keep wide scenes in frame on rotation, preserving any manual pan and zoom.
+  useLayoutEffect(()=>{
+    const last=panorama.current;
+    if(!last||!aspect||!height||(last.aspect===aspect&&last.height===height))return;
+    last.aspect=aspect;
+    last.height=height;
+    const camera=ref.current;
+    const focus=last.view?.(aspect,height);
+    const lens=focus?.[6]??Math.min(last.max,last.ratio*aspect);
+    camera.userData.minZoom=Math.min(.62,lens*.8);
+    if(focus&&!last.manual){
+      // Recompose the preset only until the visitor moves the camera.
+      flight.current=null;
+      camera.aspect=aspect;
+      place(camera,{...closeUp,focus});
+    }else{
+      camera.zoom=MathUtils.clamp(camera.zoom*lens/last.lens,camera.userData.minZoom,8);
+      camera.updateProjectionMatrix();
+    }
+    last.lens=lens;
+  },[aspect,height,closeUp]);
   useEffect(()=>{
-    if(command.action)flight.current=null;
+    if(command.action)interrupt();
     if(command.action==='reset') place(ref.current,null);
     if(command.action==='in'||command.action==='out') zoom(ref.current,command.action==='in'?1.25:.8);
   },[command]);
@@ -99,7 +131,6 @@ export function FreeCamera({closeUp,command}){
     const camera=ref.current;
 
     const active=keys.current;
-    const interrupt=()=>{flight.current=null;};
     const reset=()=>{active.clear();taps.current.clear();};
     function down(event){
       if(event.ctrlKey||event.metaKey||event.altKey||event.target.closest('select,input,textarea')) return;
@@ -127,7 +158,7 @@ export function FreeCamera({closeUp,command}){
     travel.applyQuaternion(camera.quaternion);
     travel.y+=pressed('KeyE')-pressed('KeyQ');
     taps.current.clear();
-    if(travel.lengthSq()>0)flight.current=null;
+    if(travel.lengthSq()>0)interrupt();
     if(flight.current?.(performance.now()))flight.current=null;
     const pos=camera.position;
     pos.addScaledVector(travel.normalize(),speed*Math.min(dt,.09));

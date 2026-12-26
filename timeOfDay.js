@@ -3,7 +3,7 @@ import {Color,Vector3} from 'three';
 // In map coordinates east is +X and south is +Z. These are art-directed
 // lighting presets, independent of the viewer's clock and selected season.
 function period(id,label,options){
-  const result={id,label,...options,moon:Number(id==='night'),sun:new Vector3(...options.sun).normalize()};
+  const result={id,label,afterglow:0,peaks:0,pools:0,...options,moon:Number(id==='night'),sun:new Vector3(...options.sun).normalize()};
   for(const key of ['horizon','zenith','cloud','sunlight','air','mist','landLight','waterLight']){
     result[key]=new Color(options[key]);
   }
@@ -45,11 +45,53 @@ export const periods={
   })
 };
 
+// Changqiao looks west across the inlet. Keep the sun fixed in the world,
+// just north of the pagoda in this view, even if the visitor turns away.
+export const leifengDusk=period('dusk','黄昏',{
+  sun:[-1,.253,.309],sunlight:'#ff9a51',intensity:1.58,lowSun:1,afterglow:1,
+  ambient:'#a6a1bf',fill:.68,ground:'#815552',
+  horizon:'#ffc185',zenith:'#535277',cloud:'#ff9963',
+  fog:'#cf796b',density:.0038,air:'#955465',mist:'#ffc58a',
+  landLight:'#484560',waterLight:'#977080',
+  lamps:.19,lampColor:'#ffbb78',windowColor:'#79412b'
+});
+
+// Long westward sightlines need less uniform haze in front of the moving
+// banks of cloud. Manual changes keep the same mountain weather.
+export const peakLight=Object.fromEntries(Object.entries(periods).map(([id,light])=>[
+  id,{...light,peaks:1,density:.00124,...(id==='dawn'?{
+    horizon:new Color('#ffc993'),zenith:new Color('#649cb9'),cloud:new Color('#fff5e6'),
+    fog:'#adc9d4',air:new Color('#477699'),mist:new Color('#edeeed'),
+    landLight:new Color('#7c98a8'),waterLight:new Color('#7d9fab'),
+    sun:new Vector3(.73,.33,-.69).normalize(),sunlight:new Color('#ffd6a2'),intensity:1.65
+  }:{})}
+]));
+
+// Grazing light on the open side of the belfry, shortly after the lamps come on.
+export const jingciDusk=period('dusk','黄昏',{
+  sun:[-.94,.22,-.48],sunlight:'#ffad65',intensity:2.12,lowSun:1,
+  ambient:'#c2c5e1',fill:1.52,ground:'#cf9378',
+  horizon:'#ffac68',zenith:'#646199',cloud:'#ffb890',
+  fog:'#cf9282',density:.0083,air:'#996477',mist:'#ffd1b2',
+  landLight:'#ac7c73',waterLight:'#be939a',
+  lamps:.76,lampColor:'#ffb354',windowColor:'#ffe8a6'
+});
+
+// Mid-Autumn from Xiaoying Island, looking out over the southern lake.
+export const poolsNight=period('night','夜晚',{
+  sun:[.94,.46,.14],sunlight:'#bcdfff',intensity:1.68,lowSun:0,pools:1,
+  ambient:'#abceff',fill:1.05,ground:'#9d99a5',
+  horizon:'#7c85a1',zenith:'#061533',cloud:'#314675',
+  fog:'#152847',density:.0057,air:'#233a60',mist:'#5a76a6',
+  landLight:'#304c70',waterLight:'#2d537e',
+  lamps:1,lampColor:'#ffd38c',windowColor:'#ffcf7e'
+});
+
 // Shared by the sky, water, terrain, roads and instanced vegetation.
 export const lightingShader=`
   struct Daylight {
     vec3 sun, sunlight, horizon, zenith, cloud, air, mist, landLight, waterLight;
-    float lowSun, lamps, moon;
+    float lowSun, lamps, moon, afterglow, peaks, pools;
   };
   uniform Daylight daylight;
 `;

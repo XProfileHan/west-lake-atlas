@@ -43,7 +43,7 @@ export function useMapInput(ref, resetKey, command, top=false){
           const next=MathUtils.clamp(altitude/factor,.66,4400);
           camera.position.addScaledVector(ray,(next-altitude)/ray.y);
         }else{
-          camera.zoom=MathUtils.clamp(camera.zoom*factor,.62,8);
+          camera.zoom=MathUtils.clamp(camera.zoom*factor,camera.userData.minZoom??.62,8);
         }
       }
       camera.updateProjectionMatrix();

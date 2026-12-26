@@ -1,4 +1,5 @@
 import { DataTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping } from 'three';
+import {stonePagodas,pagodaBearings,pagodaScale} from './data.js';
 
 // Periodic gradients let adjacent wave patches share a continuous slope.
 export function waveSlopes() {
@@ -34,11 +35,33 @@ export function waveSlopes() {
   return texture;
 }
 
+// Only facets facing an illuminated opening catch its light. Keep the
+// lantern centres and window bearings identical to those of the meshes.
+const candles=stonePagodas.map(([x,z],i)=>
+  `vec3(${x},${z},${pagodaBearings[i]})`).join(',');
 export const lakeShader = `
   uniform sampler2D reflection, mask;
   uniform vec2 resolution;
   uniform float time;
   uniform vec3 lake;
+  const vec3 pagodas[3]=vec3[3](${candles});
+
+  float candleLight(vec2 delta,vec3 tower,vec3 ray){
+    float dist=length(delta);
+    if(dist<.37||dist>11.||dot(ray.xz,delta)<0.)return 0.;
+    float glow=0.;
+    for(int i=0;i<5;i++){
+      float a=tower.z+float(i)*1.25663706;
+      vec2 normal=vec2(sin(a),cos(a));
+      float facing=max(0.,dot(-ray.xz,normal));
+      vec2 lamp=delta+normal*(.44*${pagodaScale});
+      float dx=dot(lamp,vec2(-ray.z,ray.x));
+      float dy=length(lamp)*ray.y-length(ray.xz)*(.90*${pagodaScale});
+      float light=exp(-abs(dx)*14.-abs(dy)*4.1);
+      glow+=light*facing*(.19+.81*exp(-abs(dy)*5.));
+    }
+    return glow*(.95+.05*sin(4.*time+tower.x))*(1.-smoothstep(6.,11.,dist));
+  }
 
   vec2 ripple(vec2 p, vec2 heading, float scale, float speed) {
     mat2 basis = mat2(heading,vec2(-heading.y,heading.x));
@@ -80,6 +103,19 @@ export const lakeShader = `
     float gust=noiseAt(p*.00071-vec2(.0012,.00065)*time);
     slopes+=ripple(q,vec2(.81,.586),.185,.022)*(.10+.28*gust)*close;
     slopes*=(.69+.58*gust)*mix(.42,1.,smoothstep(0.,4.,shore));
+    // Small ripples break against the plinths, inside the longer lake swell.
+    float pools=1.-smoothstep(11.,23.,length(p-vec2(552.46,506.)));
+    float contact=0.;
+    if(pools>0.){
+      vec2 fine=ripple(q,vec2(.82,.572),.35,.028)+ripple(q,vec2(.65,.76),.68,.039)*.72;
+      slopes+=pools*fine*.29;
+      for(int i=0;i<3;i++){
+        vec2 radial=p-pagodas[i].xy;
+        float r=length(radial);
+        contact+=1.-smoothstep(.33,.68,r);
+        slopes+=radial/max(.01,r)*sin(r*48.-time*4.+swell.z*2.)*exp(-r*1.85)*.42;
+      }
+    }
     vec3 normal=normalize(vec3(slopes.x*.088,1.,slopes.y*.088));
     vec3 ray=reflect(-eye,normal);
     float fresnel=.025+.975*pow(1.-clamp(dot(eye,normal),0.,1.),5.);
@@ -109,8 +145,19 @@ export const lakeShader = `
     float across=abs(dot(ray.xz,vec2(-daylight.sun.z,daylight.sun.x)));
     float streak=pow(alignment,78.)*pow(max(0.,1.-across),24.);
     glint+=daylight.lowSun*streak*(.32+1.64*smoothstep(.14,.65,slopes.y+.27));
-    sea+=daylight.sunlight*(1.-.66*clouds)*glint;
+    if(daylight.afterglow>.5){
+      // The ridges block the broad horizon light. Break the remaining streak
+      // into glints on the moving wave facets that face the setting sun.
+      float path=exp(-across*26.)*pow(alignment,25.);
+      float capillary=noiseAt(q*vec2(.31,.125)-vec2(.037,.009)*time);
+      float facet=smoothstep(.54,.93,slopes.x*.65+slopes.y*.46+capillary);
+      sea=mix(vec3(.046,.061,.107),sea,.26+.23*fresnel);
+      sea+=vec3(1.,.445,.105)*(glint*.31+path*(.23+2.5*facet));
+      sea+=vec3(1.,.88,.56)*pow(alignment,2400.)*(.32+3.8*facet);
+      sea+=vec3(1.,.64,.21)*path*6.*smoothstep(.74,.91,capillary);
+    }else sea+=daylight.sunlight*(1.-.66*clouds)*glint;
     if(daylight.moon>.5){
+      vec3 moonDirection=lunarAxis();
       float facingMoon=max(0.,dot(ray,moonDirection));
       float crossMoon=abs(dot(ray.xz,vec2(-moonDirection.z,moonDirection.x)));
       float path=pow(facingMoon,45.)*exp(-crossMoon*(58.+64.*incidence));
@@ -119,8 +166,16 @@ export const lakeShader = `
     }
     vec2 screen=gl_FragCoord.xy/resolution;
     vec2 bend=vec2(dot(slopes,vec2(viewMatrix[0][0],viewMatrix[2][0])),slopes.y);
-    vec4 mirror=texture2D(reflection,screen+bend*vec2(.0055,.008)*close);
-    sea=mix(sea*(1.-(.52+.39*fresnel)*mirror.a)+mirror.rgb*(.4+fresnel*.46),sea,smoothstep(150.,305.,cameraPosition.y));
+    vec4 mirror=texture2D(reflection,screen+bend*vec2(.0055,.008)*(1.+daylight.afterglow*2.+pools*1.65)*close);
+    float cover=mix(.52+.39*fresnel,.865,daylight.afterglow);
+    sea=mix(sea*(1.-cover*mirror.a)+mirror.rgb*(.4+fresnel*.46),sea,smoothstep(150.,305.,cameraPosition.y));
+    sea*=1.-.55*contact;
+    if(pools>0.&&daylight.lamps>0.){
+      float flecks=0.;
+      for(int i=0;i<3;i++)flecks+=candleLight(pagodas[i].xy-p,pagodas[i],ray);
+      sea+=vec3(1.,.348,.05)*daylight.lamps*daylight.lamps*pools*flecks*
+           (.08+.99*smoothstep(.09,.49,abs(slopes.x+.6*slopes.y)));
+    }
     vec2 offset=p-vec2(638.,168.);
     vec2 local=vec2(dot(offset,vec2(.62,-.785)),dot(offset,vec2(.785,.62)));
     float edge=abs(local.y+.32*slopes.y);

@@ -2,14 +2,14 @@ import {overview as roads} from './scenicRoads.js';
 import { spans } from './bridges.js';
 import { bridgeCenter,bridgeYaw } from './Yudai.js';
 import shoreRim from './shoreline.json';
-import { suBridges,moonCourt } from './data.js';
+import { suBridges,moonCourt,duanqiao,fishSite,peonyHill,jingci,templeLocal } from './data.js';
 import { dikeGeometry, lakeGeometry } from './map-geometry.js';
 
 export const width = 1100;
 export const height = 800;
 const water = new Path2D(lakeGeometry);
 
-let elevations;
+let elevations,outerElevation;
 
 export async function loadElevation() {
   const mosaic = document.createElement('canvas');
@@ -22,24 +22,29 @@ export async function loadElevation() {
     context.drawImage(tile,(x-3414)*256,(y-1686)*256);
   })));
   const { data } = context.getImageData(0,0,512,512);
+  // The tiles extend beyond the atlas. Sample the original pixels for the
+  // western ridge and the southern flank outside the map rectangle.
+  const tileRow = y => {
+    const latitude = (30.27163-y*.000064)*Math.PI/180;
+    return ((1-Math.asinh(Math.tan(latitude))/Math.PI)*2048-1686)*256;
+  };
+  const read = i => data[i]*256+data[i+1]+data[i+2]/256-32768;
+  const sample = (x,tileY) => {
+    const longitude=120.0953+x*.00008108;
+    const tileX=((longitude+180)/360*4096-3414)*256;
+    const left=Math.floor(tileX),top=Math.floor(tileY);
+    const i=(top*512+left)*4;
+    const dx=tileX-left,dy=tileY-top;
+    const upper=read(i)*(1-dx)+read(i+4)*dx;
+    const lower=read(i+2048)*(1-dx)+read(i+2052)*dx;
+    return Math.max(0,upper*(1-dy)+lower*dy-8);
+  };
   const values = new Float32Array(width*height);
   for (let y=0;y<height;y++) {
-    const latitude = (30.27163-y*.000064)*Math.PI/180;
-    const tileY = ((1-Math.asinh(Math.tan(latitude))/Math.PI)*2048-1686)*256;
-    for (let x=0;x<width;x++) {
-      const longitude = 120.0953+x*.00008108;
-      const tileX = ((longitude+180)/360*4096-3414)*256;
-      const left = Math.floor(tileX), top = Math.floor(tileY);
-      const read = (dx,dy) => {
-        const index = ((top+dy)*512+left+dx)*4;
-        return data[index]*256+data[index+1]+data[index+2]/256-32768;
-      };
-      const dx = tileX-left, dy = tileY-top;
-      const upper = read(0,0)*(1-dx)+read(1,0)*dx;
-      const lower = read(0,1)*(1-dx)+read(1,1)*dx;
-      values[y*width+x] = Math.max(0, upper*(1-dy)+lower*dy-8);
-    }
+    const row=tileRow(y);
+    for(let x=0;x<width;x++)values[y*width+x]=sample(x,row);
   }
+  outerElevation=(x,y)=>sample(Math.max(-400,x),tileRow(Math.min(y,1300)));
   elevations = values;
 }
 
@@ -52,6 +57,7 @@ const hills = [
 
 function relief(x, y) {
   if (elevations) {
+    if((x<0||y>height)&&x<=width&&y>=0)return outerElevation(x,y);
     const col = Math.min(width-1, Math.max(0,Math.round(x)));
     const row = Math.min(height-1, Math.max(0,Math.round(y)));
     return elevations[row*width+col];
@@ -118,8 +124,8 @@ export function lakeMask() {
   ctx.restore();
   // The Bai Causeway mesh replaces the broad shoreline on the base map.
   ctx.save();
-  ctx.translate(638,168);
-  ctx.rotate(-.902);
+  ctx.translate(duanqiao.x,duanqiao.z);
+  ctx.rotate(-duanqiao.yaw);
   ctx.fillRect(-117,-9,105,18);
   ctx.restore();
   // Pack coverage and signed shore distance together. The two scans run
@@ -262,6 +268,10 @@ function shoreWeights() {
 }
 const shelf=shoreWeights();
 export function ground(x,y) {
+  // Level the coarse DEM beneath the three connected pools and bridge landings.
+  const d=Math.max(Math.abs(x-fishSite.x+2)-13,Math.abs(y-fishSite.z-7)-15);
+  const r=Math.hypot(x-peonyHill.x,y-peonyHill.z);
+  if(d<=0&&r>=6.7)return 0;
   if (x>425 && x<562 && y>264 && y<646) {
     const center=y<475 ? 445+(y-299)*.24 : y<542 ? 487+(y-472)*.27 : 506+(y-542)*.45;
     if(Math.abs(x-center)<9) return 0;
@@ -271,5 +281,15 @@ export function ground(x,y) {
   if (along>-125 && along<23 && Math.abs(across)<9) return 0;
   const col=Math.min(width-1,Math.max(0,Math.floor(x)));
   const row=Math.min(height-1,Math.max(0,Math.floor(y)));
-  return Math.max(0,relief(x,y)-3)*shelf[(row*width+col)*4]/255;
+  const base=Math.max(0,relief(x,y)-3)*shelf[(row*width+col)*4]/255*Math.max(0,Math.min(1,d/3));
+  // Level the two temple courts, easing back into Nanping Hill beyond
+  // the enclosing walls. Keep paths, planting and camera on the same DEM.
+  if(x>584&&x<628&&y>618&&y<658){
+    const [u,v]=templeLocal(x,y);
+    const t=Math.min(1,Math.max(0,(Math.abs(u)-11)/5,(-v-7)/4,(v-14)/6));
+    const level=(jingci.y+Math.min(1.52,Math.max(0,v-5.6)*.55))/.34;
+    return level+(base-level)*t*t*(3-2*t);
+  }
+  const rise=Math.min(1,Math.max(0,(6.7-r)/4.45));
+  return base+(peonyHill.height/.34-base)*rise*rise*(3-2*rise);
 }

@@ -1,6 +1,6 @@
 import {BufferGeometry,Float32BufferAttribute,Vector3} from 'three';
 import roads,{islandWalks,lotusWalks,yudaiSpan} from './scenicRoads.js';
-import {moonCourt} from './data.js';
+import {duanqiao,moonCourt,willowSite,fishSite,templeLocal} from './data.js';
 
 export function randomStream(seed){
   return ()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
@@ -51,6 +51,20 @@ const plots=[
   [695,493,14,44,38,'ginkgo']
 ];
 
+// Sample the actual graded terrain triangles, including the garden mound.
+export function terrainSampler(terrain){
+  const vertices=terrain.attributes.position;
+  const {widthSegments}=terrain.parameters;
+  const stride=widthSegments+1,step=terrain.parameters.width/widthSegments;
+  return (x,z)=>{
+    const u=x/step,v=z/step,i=Math.floor(u),j=Math.floor(v);
+    const a=u-i,b=v-j,id=j*stride+i;
+    const h=offset=>vertices.getY(id+offset);
+    return a+b<=1?h(0)*(1-a-b)+h(1)*a+h(stride)*b:
+      h(stride+1)*(a+b-1)+h(1)*(1-b)+h(stride)*(1-a);
+  };
+}
+
 export function planting(terrain,mask){
   const sites=[];
   const canvas=document.createElement('canvas');
@@ -76,16 +90,7 @@ export function planting(terrain,mask){
     ctx.stroke();
   }
   const pixels=ctx.getImageData(0,0,width,height).data;
-  const vertices=terrain.attributes.position;
-  const {widthSegments}=terrain.parameters;
-  const stride=widthSegments+1,step=terrain.parameters.width/widthSegments;
-  function ground(x,z){
-    const u=x/step,v=z/step,i=Math.floor(u),j=Math.floor(v);
-    const a=u-i,b=v-j,id=j*stride+i;
-    const h=offset=>vertices.getY(id+offset);
-    return a+b<=1?h(0)*(1-a-b)+h(1)*a+h(stride)*b:
-      h(stride+1)*(a+b-1)+h(1)*(1-b)+h(stride)*(1-a);
-  }
+  const ground=terrainSampler(terrain);
   for(const [cx,cz,rx,rz,count,kind] of plots){
     const rng=randomStream(1839+cx*1201+cz*983);
     const island=cz===357||cz===361||cz===475;
@@ -130,12 +135,7 @@ export function planting(terrain,mask){
       hill||grove?.99:bank?.71:Math.max(.045,.36+stand*.24)*(x>705?.24:1);
     if(rng()>edge*probability||edge<.03)return;
     const size=(.75+rng()*.47+stand*.068);
-    let height=shrub?(.59+rng()*1.14):size*(hill||grove?4.62:4.33);
-    if(tower<24){
-      // Keep the lower eaves above the canopy on the north-facing slope.
-      const clearance=Math.abs(x-613-(590-z)*.48);
-      height=Math.min(height,Math.max(1.9,11.34-y+Math.max(0,clearance-3)*.42));
-    }
+    const height=shrub?(.59+rng()*1.14):size*(hill||grove?4.62:4.33);
     const breadth=shrub?1.2+height*.9:height*(.93+rng()*.53);
     const species=Math.max(0,Math.min(.999,rng()*.83+.08+stand*.105));
     forest.push({x,y,z,height,width:breadth,species,seed:rng(),shrub});
@@ -155,13 +155,75 @@ export function planting(terrain,mask){
   }
   // Keep the widened court entrance clear without reseeding the surrounding trees.
   const c=Math.cos(moonCourt.yaw),s=Math.sin(moonCourt.yaw);
+  const cos=Math.cos(duanqiao.yaw),sin=Math.sin(duanqiao.yaw);
+  const wc=Math.cos(willowSite.yaw),ws=Math.sin(willowSite.yaw);
   const outsideCourt=({x,z})=>{
+    if(x>589&&x<622&&z>621&&z<652){
+      const [u,v]=templeLocal(x,z);
+      if(Math.abs(u)<11.6&&v> -7.6&&v<14.3)return false;
+    }
+    const uFish=x-fishSite.x,vFish=z-fishSite.z;
+    if(uFish> -14&&uFish<8&&vFish> -6.7&&vFish<20.4 ||
+      Math.hypot(uFish+18,vFish-10.8)<7.7)return false;
+    if(x>660&&x<693&&z>426&&z<471){
+      const dx=x-willowSite.x,dz=z-willowSite.z;
+      const u=dx*wc-dz*ws,v=dx*ws+dz*wc;
+      if(u> -12.3&&u<23.8&&v> -8.4&&v<4.4)return false;
+    }
+    // The enlarged east abutment, path and pavilions have their own planting.
+    if(x>626&&x<653&&z>141&&z<168){
+      const dx=x-duanqiao.x,dz=z-duanqiao.z;
+      const u=dx*cos-dz*sin,v=dx*sin+dz*cos;
+      if(u>7.2&&u<15.08&&v> -13.86&&v<3.12)return false;
+    }
     if(x<560||x>581||z<258||z>281)return true;
     const u=(x-moonCourt.x)*c-(z-moonCourt.z)*s;
     const v=(x-moonCourt.x)*s+(z-moonCourt.z)*c;
     return Math.abs(u)>7.1||v< -7.22&&!(Math.abs(u)<1.72&&v> -9.03);
   };
-  return {sites:sites.filter(outsideCourt),forest:forest.filter(outsideCourt)};
+  const surrounding=forest.filter(outsideCourt);
+  // Keep the terrace pines below the lower eaves. At the water's edge the
+  // canopy gives way to groups of smaller, unevenly spaced shrubs.
+  const bankSeed=randomStream(613590);
+  surrounding.forEach(tree=>{
+    const {x,y,z,seed}=tree;
+    if(x<584||x>662||z<536||z>618||tree.shrub)return;
+    const d=Math.hypot(x-613,z-590);
+    if(d<28){
+      const rise=Math.max(0,613-x,z-590)*.43;
+      const limit=12.5+.96*seed-.16*d+rise;
+      tree.height=Math.min(tree.height,Math.max(1.14+seed*.55,limit-y));
+      tree.width=Math.min(tree.width,tree.height*1.86);
+    }
+    if(x<624||z>590||y>1.1||seed<.31)return;
+    for(let j=0;j<4;j++){
+      const u=x+(bankSeed()-.42)*2.65,v=z+(bankSeed()-.6)*2.65;
+      const pixel=4*(Math.round(v*2)*width+Math.round(u*2))+1;
+      if(shore[pixel]>=128||pixels[pixel]>122)continue;
+      const h=.73+bankSeed()*1.87;
+      surrounding.push({x:u,y:ground(u,v),z:v,height:h,width:1.1+h*.59,
+        species:bankSeed()*.74,seed:bankSeed(),shrub:true});
+    }
+  });
+  // Small crowns follow the steep slope behind the temple retaining wall.
+  const templeSeed=randomStream(8605);
+  for(let i=0;i<142;i++){
+    const x=591+templeSeed()*27,z=645+templeSeed()*10;
+    const [u,v]=templeLocal(x,z);
+    const pixel=4*(Math.round(z*2)*width+Math.round(x*2))+1;
+    if(v<14.3||Math.abs(u)>14||pixels[pixel]>120)continue;
+    surrounding.push({x,y:ground(x,z),z,height:1.6+templeSeed()*3.7,width:2.6+templeSeed()*2.21,
+      species:templeSeed()*.78,seed:templeSeed(),shrub:true});
+  }
+  // Camphors and a lower hedge frame the far side of the north walk.
+  for(const [dx,dz,h] of [[-8,-5.77,4.6],[-5.2,-6.08,3.75],[-1.42,-7.66,5.21],[3.28,-6.06,4.36],
+    [6.51,-4.22,4.81],[7.91,.83,4.07],[-5.71,-5.42,1.16],[-4.27,-5.59,1.2],[-2.78,-5.27,.85],
+    [-1.78,-5.12,1.18],[1.21,-5.03,.97],[2.41,-5.34,1.16],[3.71,-5.01,1.32],[6.29,7.85,4.66],
+    [-21.3,5.13,3.82],[-24.05,7.57,4.42],[-23.12,13.27,5.84],[-21.27,15.31,4.97]]){
+    const x=fishSite.x+dx,z=fishSite.z+dz;
+    surrounding.push({x,y:ground(x,z),z,height:h,width:h<2?1.8:h*.96,species:rng()*.85,seed:rng(),shrub:h<2});
+  }
+  return {sites:sites.filter(outsideCourt),forest:surrounding};
 }
 
 
@@ -268,7 +330,8 @@ export function growGroves(sites,season){
   const time='春夏秋冬'.indexOf(season.name);
   for(const {x,y,z,kind,seed,island} of sites){
     const rand=randomStream(seed),pine=kind==='pine',maple=kind==='maple';
-    const height=(island?.64:1)*(pine?4.9:maple?2.85:5.6)*(.73+.53*rand());
+    const terrace=Math.hypot(x-613,z-590)<22&&x>610&&z<594;
+    const height=(island?.64:terrace?.45:1)*(pine?4.9:maple?2.85:5.6)*(.73+.53*rand());
     const breadth=(island?.61:1)*(maple?1.8:pine?1.65:1.34)*(.68+.64*rand());
     const phase=rand()*6.28;
     const bark=pine?'#543f30':maple?'#483731':'#655640';
@@ -367,7 +430,7 @@ export function islandEdges(mask,season){
   const grass=autumn?['#b8893f','#a7904e']:['#687e36','#91a548'];
   const ctx=mask.getContext('2d');
   const landings=[[550,366],[553,361],[517,359],[578,479],[553,453],[539,479],[554,490],[562,458],[571,481]];
-  for(const [x0,z0,w,h] of [[504,349,16,16],[541,354,16,14],[534,448,47,52]]){
+  for(const [x0,z0,w,h] of [[504,349,16,16],[541,354,16,14],[534,448,47,52],[624,547,34,41]]){
     const field=ctx.getImageData(x0*2,z0*2,w*2,h*2).data;
     for(let i=0;i<field.length;i+=4){
       if(field[i+1]<124||field[i+1]>=128)continue;

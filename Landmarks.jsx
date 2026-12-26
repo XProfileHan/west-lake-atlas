@@ -1,7 +1,7 @@
 import React,{useMemo,useLayoutEffect,useRef} from 'react';
 import {BoxGeometry,BufferGeometry,Color,CylinderGeometry,DoubleSide,Float32BufferAttribute,Object3D,SphereGeometry,Vector3} from 'three';
 import {mountainHeight} from './Mountains.jsx';
-import {places} from './data.js';
+import {places,peonyHill} from './data.js';
 import {islandWalks} from './scenicRoads.js';
 
 const pi=Math.PI,stone='#bcb7a5',base='#777970',wood='#443632',red='#67463a',gold='#b49159';
@@ -40,12 +40,20 @@ function towerSite(id){
   const [,,,x,z]=places.find(p=>p[0]===id);
   return [x,mountainHeight(x,z)+.1,z];
 }
+// Frame the spire and the sun from the lake beside Changqiao. Widen the
+// lens on narrow screens rather than backing up through the bank.
+export function sunsetView(aspect){
+  const [x,y,z]=towerSite('leifeng');
+  const aim=y-(aspect<.7?3:3.72);
+  return [x-3.8,aim,z-6.6,62.8,1.35-aim,-27.4,Math.min(1,aspect*1.67)];
+}
 export function landmarkViews(){
   return {
     leifeng:[...offset(towerSite('leifeng'),0,0,9.1),23,-2.1,-45,1.86],
     bao:[...offset(towerSite('bao'),0,0,7),16,8,25],
+    peony:[peonyHill.x+.51,peonyHill.height+.84,peonyHill.z+.08,8.15,.01,-.8,.7],
     huxin:[549,1.8,361,5,6,16],ruan:[512,1,357,4,8,15],
-    xiaoying:[557,0,475,17,58,51],moons:[552,.65,506,3,3,14]
+    xiaoying:[557,0,475,17,58,51]
   };
 }
 
@@ -71,11 +79,12 @@ function construct(snow){
   function roof(p,r,h,inner,n,copper=false){
     const tile=snow?'#e0e4df':copper?'#364058':'#313e41';
     const ridge=snow?'#f4f5f1':copper?'#535757':'#566263';
+    const rise=copper?(inner<1?.35:.235):.29*h;
     ring(n,a=>{
       const point=(u,v)=>{
         const radius=inner+(r-inner)*v;
         const left=offset(p,a,radius),right=offset(p,a+2*pi/n,radius);
-        return [left[0]*(1-u)+right[0]*u,p[1]+h*((1-v)**2+.29*v*v*(2*u-1)**6),left[2]*(1-u)+right[2]*u];
+        return [left[0]*(1-u)+right[0]*u,p[1]+h*(1-v)**2+rise*v*v*(2*u-1)**6,left[2]*(1-u)+right[2]*u];
       };
       const count=Math.max(6,Math.round(r*5));
       for(let i=0;i<count;i++){
@@ -87,10 +96,23 @@ function construct(snow){
         }
         beam(point(u,1),point(t,1),.047,.086,wood);
         beam(point(u,.992),point(t,.992),.058,.024,copper?fascia:gold);
+        if(copper){
+          // Rafter ends follow the curve under each row of copper tiles.
+          const under=(s,v)=>offset(point(s,v),0,0,-.069);
+          beam(under(u,.77),under(u,1),.042,.058,red);
+          beam(under(u,.935),under(t,.935),.074,.082,wood);
+        }
       }
       const corner=point(0,1);
       beam(corner,offset(corner,a,.13,.15),.054,.06,ridge);
-      drum(offset(corner,a,0,-.12),.055,.12,gold,'cone');
+      if(copper){
+        const pendant=y=>offset(corner,a,-.053,-y);
+        drum(pendant(.135),.016,.26,wood,'round');
+        drum(pendant(.298),.081,.153,gold,'cone');
+        drum(pendant(.374),.087,.024,gold,'round');
+        drum(pendant(.43),.013,.11,wood,'round');
+        drum(pendant(.49),.028,.053,gold,'ball');
+      }else drum(offset(corner,a,0,-.12),.055,.12,gold,'cone');
     });
   }
   function railing(a,b,h=.4,c=stone){
@@ -158,12 +180,36 @@ function construct(snow){
       drum(at(y+.1),r+.49,.053,'#776453');
       hall(at(y+.1),r,1.53,8);
       ring(8,a=>{
-        railing(offset(at(y+.12),a,r+.39),offset(at(y+.12),a+pi/4,r+.39),.37,red);
-        drum(offset(at(y+1.22),a,r+.31),.075,.18,gold,'round');
+        const normal=a+pi/8;
+        railing(offset(at(y+.12),a,r+.39),offset(at(y+.12),a+pi/4,r+.39),.37,'#94806b');
+        // Projecting bracket sets carry the deep overhang at every bay.
+        const face=(u,h)=>offset(offset(at(y+h),normal,r*Math.cos(pi/8)),normal+pi/2,u*r*Math.sin(pi/8));
+        for(let j=0;j<5;j++){
+          const u=(j-2)*.4;
+          box(face(u,1.22),.29,.146,.14,wood,normal+pi/2);
+          box(offset(face(u,1.33),normal,.126),.47,.086,.36,red,normal+pi/2);
+          beam(face(u,1.32),offset(face(u,1.53),normal,.64),.098,.088,wood);
+          // Recessed lattice above the balcony.
+          const bar=offset(face(u,.87),normal,.066);
+          box(bar,.024,.68,.026,wood,normal+pi/2);
+        }
+        beam(offset(face(-1,1.466),normal,.41),offset(face(1,1.466),normal,.41),.099,.096,red);
+        beam(offset(at(y+1.4),a,r),offset(at(y+1.755),a,r+.86),.135,.12,wood);
       });
       roof(at(y+1.61),r+.91,i===4?1.42:.43,i===4?.13:r-.26,8,true);
     }
-    finial(at(12.22),2.36);
+    // Octagonal lotus seat, tapered gilt mast and graduated bronze discs.
+    drum(at(12.21),.43,.19,gold);
+    drum(at(12.41),.39,.36,gold,'cone');
+    drum(at(13.42),.078,2.36,gold,'round');
+    for(let j=0;j<9;j++){
+      const radius=.37-j*.023;
+      drum(at(12.59+j*.126),radius,.045,gold,'round');
+      drum(at(12.64+j*.126),radius*.66,.098,'#966937','round');
+    }
+    drum(at(13.77),.123,.21,gold,'ball');
+    drum(at(14.08),.079,.102,gold,'ball');
+    drum(at(14.48),.105,.135,gold,'ball');
   }
   function baochu(){
     const p=towerSite('bao'),at=y=>offset(p,0,0,y);
@@ -271,31 +317,6 @@ function construct(snow){
   islandGate(551.3,361);
   walkway([[549,361],[552.66,361],[554.66,360.55]],.19,1.13,false);
   for(const side of [-1,1])lantern([554.41,.19,360.58+side*.49]);
-
-  function moon(x,z){
-    const at=y=>[x,y,z];
-    drum(at(.025),.39,.19,base,'round');
-    drum(at(.156),.34,.084,stone,'round');
-    // Ellipsoidal stone lantern with five pierced windows.
-    const shell=(u,v)=>[x+.255*Math.cos(u)*Math.cos(v),.45+.288*Math.sin(v),z+.255*Math.sin(u)*Math.cos(v)];
-    for(let i=0;i<100;i++)for(let j=-20;j<20;j++){
-      const a=i*pi/50,b=(i+1)*pi/50,t=j*pi/40,u=(j+1)*pi/40;
-      if(Math.hypot(((i+10)%20-9.5)*pi/50,(j+.5)*pi/40)<.26)continue;
-      const A=shell(a,t),B=shell(b,t),C=shell(b,u),D=shell(a,u);
-      tri(A,B,C,'#938e80');tri(A,C,D,'#938e80');
-    }
-    ring(5,a=>{
-      const p=offset(at(.45),a,.17);
-
-      piece('lamp',p,[.2,.18,.03],glass,pi/2-a);
-    });
-    drum(at(.73),.326,.079,stone,'round');
-    drum(at(.84),.314,.164,base,'cone');
-    drum(at(.96),.099,.114,stone,'ball');
-    drum(at(1.09),.069,.086,stone,'ball');
-    drum(at(1.19),.037,.085,base,'cone');
-  }
-  moon(548.12,503.44);moon(556.8,503.44);moon(552.46,510.96);
 
   function lantern([x,y,z]){
     drum([x,y+.51,z],.038,1.02,'#332f26');

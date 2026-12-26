@@ -1,6 +1,25 @@
 // Display boundary in scene coordinates, traced along the scenic side of
 // the urban fringe. This is a cartographic filter, not a cadastral boundary.
-import network from './roads.json' with {type:'json'};
+import source from './roads.json' with {type:'json'};
+import {bridgePoint} from './data.js';
+
+// Make room for the enlarged GLB's east abutment and its sloping apron.
+// Keep Beishan Street and Shihan Road joined at the same raised-deck crossing.
+const approach=new Map([
+  ['632.94,150.68',[11.5,-14.7]],['637.24,150.54',[14.3,-11.4]],
+  ['640.08,151.91',[14.91,-8.3]],['640.48,152.2',[14.99,-7.9]],
+  ['644.98,156.55',[16.12,-1.6]],['645.51,156.69',[16.23,-1.1]],
+  ['646.7,156.76',[16.46,-.1]],['647.89,156.62',[16.83,.7]],
+  ['647.62,156.26',[17.28,.36]]
+]);
+const network=source.map(road=>{
+  const [kind,name,bridge,line]=road;
+  if(name!=='北山街'&&name!=='石函路')return road;
+  return [kind,name,bridge,line.map(p=>{
+    const local=approach.get(key(p));
+    return local?[...bridgePoint(...local),...p.slice(2)]:p;
+  })];
+});
 
 const fringe=[
   [0,242],[175,140],[318,236],[367,252],[412,202],[505,133],
@@ -21,7 +40,7 @@ const spine=new Set('北山街 南山路 湖滨路 孤山路 杨公堤 赵公堤
 const peripheral=/^(延安路|中河|清泰街|西湖大道|武林路|解放路|浣纱路|江城路|环城|凤起路|庆春路|平海路|邮电路|东坡路|定安路|吴山路|中山中路|涌金立交桥|西溪路|天目山路|西湖隧道)/;
 const scenic=[];
 const junctions=new Set();
-const key=([x,z])=>x+','+z;
+function key([x,z]){return x+','+z}
 const major=([kind,name])=>spine.has(name.split(' ')[0]) && !['trail','steps','cycle'].includes(kind);
 
 export const overview=network.filter(major);
@@ -37,11 +56,26 @@ export const islandWalks=[];
 // The source labels both the zigzag garden walk and the straight crossing
 // on Jinsha Causeway 玉带桥. Only the latter carries the roofed pavilion.
 export const lotusWalks=[];
+export const willowPath=[];
+export const fishBridges=[];
 export const yudaiSpan=[];
 const connectors=new Set();
 for(const road of network){
   const [kind,name,,line]=road;
   const [x,z]=line[0];
+  if(kind==='trail'&&road[2]&&['499.09,600.12','490.75,611.78','503.49,602.8'].includes(key(line[0]))){
+    fishBridges.push(line);
+    continue;
+  }
+  if(kind==='trail'&&key(line[0])==='675.35,477.01'&&key(line.at(-1))==='680.27,435.03'){
+    // A paved promenade replaces the lakeside section of this same footpath.
+    const bend=line.findIndex(([px,pz])=>px===669.33&&pz===467.96);
+    if(bend>0){
+      willowPath.push(...line.slice(bend).reverse());
+      scenic.push([kind,name,road[2],line.slice(0,bend+1)]);
+      continue;
+    }
+  }
   if(kind==='trail' && courtWalks.has(key(line[0])))continue;
   if(kind==='trail' && road[2] && name==='玉带桥' && z>330){
     yudaiSpan.push(...line);
