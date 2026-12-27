@@ -1,5 +1,6 @@
 import {BufferGeometry,Float32BufferAttribute,Vector3} from 'three';
 import roads,{islandWalks,lotusWalks,yudaiSpan} from './scenicRoads.js';
+import {streetDistance} from './GushanRoad.js';
 import {duanqiao,moonCourt,willowSite,fishSite,templeLocal} from './data.js';
 
 export function randomStream(seed){
@@ -158,6 +159,12 @@ export function planting(terrain,mask){
   const cos=Math.cos(duanqiao.yaw),sin=Math.sin(duanqiao.yaw);
   const wc=Math.cos(willowSite.yaw),ws=Math.sin(willowSite.yaw);
   const outsideCourt=({x,z})=>{
+    // The willow-framed arch, plane tree avenue and west terrace have their
+    // own trees. Keep the camera on the road clear of random trunks.
+    if(x>754&&x<766&&z>284&&z<296)return false;
+    if(x>518.8&&x<524&&z>285&&z<294&&Math.abs(x-522-(z-293)*.22)<1.93)return false;
+    if(x>490&&x<561&&z>267&&z<309&&streetDistance(x,z)<(x>494&&x<551?7.3:3.6))return false;
+    if(x>475&&x<508&&z>280&&z<307&&(x<481.5||z>296||Math.hypot(x-479,z-295)<5))return false;
     if(x>589&&x<622&&z>621&&z<652){
       const [u,v]=templeLocal(x,z);
       if(Math.abs(u)<11.6&&v> -7.6&&v<14.3)return false;
@@ -184,6 +191,7 @@ export function planting(terrain,mask){
     if(along> -129&&along< -110&&Math.abs(across-Math.min(3.13,(-along-112)*.31))<2.96)return false;
     const u=(x-moonCourt.x)*c-(z-moonCourt.z)*s;
     const v=(x-moonCourt.x)*s+(z-moonCourt.z)*c;
+    if(u< -5.8&&u> -14.5&&v> -8.2&&v<1)return false;
     return Math.abs(u)>7.1||v< -7.22&&!(Math.abs(u)<1.72&&v> -9.03);
   };
   const surrounding=forest.filter(outsideCourt);

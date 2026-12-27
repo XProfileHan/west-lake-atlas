@@ -1,7 +1,8 @@
 import React, { useMemo } from 'react';
 import {lightingShader} from './timeOfDay.js';
 import { Color, BufferGeometry, Float32BufferAttribute, DoubleSide } from 'three';
-import roads,{isOverview} from './scenicRoads.js';
+import roads,{isOverview,gushanRoad} from './scenicRoads.js';
+import {streetLighting} from './GushanRoad.js';
 import {profiles,pavementHeight,roadSections} from './roadGeometry.js';
 
 // Split a road polygon at a terrain triangle boundary. Keep the cross-road
@@ -106,7 +107,7 @@ function buildRoads(terrain){
   for(const road of roads){
     const [kind,,bridge,source]=road;
     const [span,type]=profiles[kind];
-    const profile=[span,type,pavementHeight(kind),isOverview(road)?0:type>=7?2:1];
+    const profile=[span,source===gushanRoad?9:type,pavementHeight(kind),isOverview(road)?0:type>=7?2:1];
     const sections=roadSections(kind,source,bridge);
     for(let i=1;i<sections.length;i++){
       const [a,b]=sections[i-1], [c,d]=sections[i];
@@ -156,6 +157,7 @@ export function Roads({terrain,daylight,snow}){
       `} fragmentShader={`
         #include <fog_pars_fragment>
         ${lightingShader}
+        ${streetLighting}
         uniform float snow;
         varying float visibility;
         varying vec2 coord;
@@ -175,7 +177,26 @@ export function Roads({terrain,daylight,snow}){
           float grit=fract(52.982*fract(dot(floor(world*78.),vec2(.06711,.00584))))-.5;
           vec3 color=vec3(.106,.114,.119);
           vec3 stone=vec3(.45,.428,.382);
-          if(kind>5.5){
+          if(kind>8.5){
+            float lane=smoothstep(0.,5.,coord.y)*(1.-smoothstep(100.,106.,coord.y));
+            float junction=max(1.-smoothstep(.47,.62,abs(coord.y-79.46)),1.-smoothstep(.58,.72,abs(coord.y-99.91)));
+            float stripe=1.-smoothstep(.008,.019+aa*.56,abs(side-.77));
+            float dash=1.-smoothstep(.012,.023+aa*.56,side);
+            float shoulder=smoothstep(.93,.95+aa,side);
+            if(coord.x<0.){
+              stripe*=1.-junction;
+              shoulder*=1.-junction;
+            }
+            color*=.90+.07*smoothstep(.13,.24,abs(side-.41))+.065*cos(side*21.);
+            color=mix(color,mix(stone,vec3(.38,.358,.312),lane)*(1.-.26*seam(coord.y*3.)),shoulder);
+            color=mix(color,vec3(.83,.79,.65),stripe*lane*detail);
+            color=mix(color,vec3(.94,.52,.057),dash*step(.43,fract(coord.y*.72))*detail*lane);
+            float shade=sin(2.13*world.x+sin(world.y*5.))+sin(4.64*world.y+cos(world.x*8.))
+              +.61*sin(world.y*13.+sin(world.x*17.))+.53*cos(world.x*31.+sin(world.y*42.));
+            float canopy=.93-.68*(1.-smoothstep(4.5,9.7,abs(coord.y-63.92)));
+            shade+=.45*sin(72.*world.y+sin(64.*world.x)*2.)+.54*sin(27.*world.x+world.y*53.);
+            color*=1.-lane*canopy*(.10+.59*smoothstep(-1.12,1.68,shade))*(1.-.65*snow);
+          }else if(kind>5.5){
             float v=coord.y*(kind>7.5?16.:3.6);
             float u=coord.x*style.x*.98+.5*mod(floor(v),2.);
             float joint=max(seam(v),seam(u));
@@ -206,6 +227,7 @@ export function Roads({terrain,daylight,snow}){
           color*=1.+grit*.25*detail;
           color=mix(color,vec3(.72,.77,.81),snow*(.1+.6*smoothstep(.7,1.,side)));
           color*=daylight.landLight;
+          if(kind>8.5)color+=streetLight(world,daylight.lamps)*.37;
           vec2 border=min(world,vec2(1100.,800.)-world);
           float margin=smoothstep(0.,.095,min(border.x/1100.,border.y/800.));
           gl_FragColor=vec4(mix(daylight.horizon,color,margin),visibility);

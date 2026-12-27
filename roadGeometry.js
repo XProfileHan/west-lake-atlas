@@ -1,4 +1,4 @@
-import roads from './scenicRoads.js';
+import roads,{gushanRoad} from './scenicRoads.js';
 
 // OpenStreetMap via OpenFreeMap, z14. Widths are visual estimates in scene
 // units. Separate mapped carriageways keep the median between them.
@@ -96,10 +96,15 @@ export function roadSections(kind,source,bridge=false){
     const outgoing=next?Math.atan2(next[1]-z,next[0]-x):incoming;
     const turn=Math.atan2(Math.sin(outgoing-incoming),Math.cos(outgoing-incoming));
     const angle=incoming+turn/2;
-    const extent=span*.5/Math.max(.68,Math.cos(turn/2));
+    // Keep the lake-side kerb against the arch terrace. At the park the
+    // extra width goes inland, tapering away before the east junction.
+    const widen=source===gushanRoad?Math.max(0,Math.min(1,(z-277.17)/6,(558-x)/6)):0;
+    const inland=Math.max(0,Math.min(1,(x-501)/12,(550-x)/12));
+    const miter=Math.max(.68,Math.cos(turn/2));
     if(i) distance+=Math.hypot(x-prev[0],z-prev[1]);
     const extension=!prev ? -.09 : !next ? .09 : 0;
     sections.push([-1,1].map(sign=>{
+      const extent=(span*.5+.374*widen*(1-sign*inland))/miter;
       const px=x+extension*Math.cos(angle)-sign*extent*Math.sin(angle);
       const pz=z+extension*Math.sin(angle)+sign*extent*Math.cos(angle);
       return [px,pz,px+pz,sign,distance,clearance];

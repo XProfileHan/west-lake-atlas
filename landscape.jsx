@@ -15,7 +15,11 @@ import { pavilion, steleFace, tablet, springGarden, gardenFinish } from './Sprin
 import { bridgeCenter, bridgeYaw, yudaiBridge, nameBoard, pondTrees, pondWalk, yudaiGrove } from './Yudai.js';
 import { LotusGarden } from './LotusGarden.jsx';
 import { buildCourt, courtFinish, courtTexture, courtTrees, moonGate, leafFinish } from './AutumnMoon.js';
-import { places, moonCourt, duanqiao, snowSite, willowSite, fishSite } from './data.js';
+import { jixianModel,guanghuaModel,archWillows,inscriptionMap } from './ShoreBuildings.js';
+import { shoreTrees,barkFinish,sidewalkFinish } from './ShoreTrees.js';
+import { avenue,lakeWillows,treeFoot,street } from './GushanRoad.js';
+import {frontage,streetFinish} from './GushanFrontage.js';
+import { places, moonCourt, duanqiao, snowSite, willowSite, fishSite, jixian, guanghua } from './data.js';
 import { shoreFinish, shoreModel } from './WillowShore.js';
 import { barkShader, grove, willowSpray, windShader } from './WillowGrove.js';
 import { Oriole } from './Oriole.jsx';
@@ -77,7 +81,9 @@ export function Landscape({image, season, period}) {
   useEffect(()=>()=>pond.dispose(),[pond]);
   const {sites,forest}=useMemo(()=>planting(geometry,mask),[geometry,mask]);
   const banks=useMemo(()=>bridgeGroves(suSections),[]);
-  const woodland=useMemo(()=>forest.concat(banks.sprays,yudaiGrove()),[forest,banks]);
+  const oldTrees=useMemo(shoreTrees,[]);
+  useEffect(()=>()=>oldTrees.trunks.dispose(),[oldTrees]);
+  const woodland=useMemo(()=>forest.concat(banks.sprays,yudaiGrove(),oldTrees.sprays),[forest,banks,oldTrees]);
   const ridges=useMemo(()=>period.peaks?ridgeTerrain(geometry):null,[period.peaks,geometry]);
   useEffect(()=>()=>ridges?.dispose(),[ridges]);
   const westernTrees=useMemo(()=>ridges?ridgeTrees():null,[ridges]);
@@ -152,6 +158,9 @@ export function Landscape({image, season, period}) {
       <FlowerHarbor trees={garden} {...{season,period}}/>
       <LotusGarden mask={mask} season={season}/>
       <Batch geometry={species.limbs} items={banks.limbs}/>
+      <mesh geometry={oldTrees.trunks}>
+        <meshStandardMaterial vertexColors side={2} roughness={.96} onBeforeCompile={barkFinish}/>
+      </mesh>
       <Woodland mist={mist} trees={woodland} waves={uniforms.waves} season={season} daylight={uniforms.daylight} period={period}/>
       <TreeBatches groups={groups} shapes={species} mist={mist}/>
     </group>
@@ -397,6 +406,96 @@ function Quyuan({season,period,shapes}){
   </group>;
 }
 
+function Plaque({title,period,position,size,yaw=0,blue=false,vertical=false,modern=false}){
+  const map=useMemo(()=>inscriptionMap(title,blue,vertical,modern),[title,blue,vertical,modern]);
+  useEffect(()=>()=>map.dispose(),[map]);
+  return <mesh position={position} rotation-y={yaw}>
+    <planeGeometry args={size}/>
+    <meshStandardMaterial map={map} emissiveMap={map} emissive="#ffdda1" emissiveIntensity={period.lamps*.95+.16}/>
+  </mesh>;
+}
+
+function LakesideBuilding({site,model,period,shapes,name,children}){
+  const lights=useMemo(()=>({value:0}),[]);
+  const finish=useMemo(()=>courtFinish(lights),[lights]);
+  useLayoutEffect(()=>{lights.value=period.lamps;},[lights,period]);
+  useEffect(()=>()=>model.surfaces.dispose(),[model]);
+  return <group name={name} position={[site.x,0,site.z]} rotation-y={site.yaw}>
+    <Batch geometry={shapes.box} items={model.boxes} mist={finish}/>
+    <Batch geometry={shapes.limbs} items={model.round} mist={finish}/>
+    <Batch geometry={shapes.box} items={model.lamps} lampColor={period.lamps?period.lampColor:'#67442d'}/>
+    <mesh geometry={model.surfaces}><meshStandardMaterial vertexColors side={2} roughness={.89} onBeforeCompile={finish}/></mesh>
+    {children}
+  </group>;
+}
+
+function GushanAvenue({season,period,shapes}){
+  const snow=season.name==='冬';
+  const stones=useMemo(()=>avenue(snow),[snow]);
+  const fronts=useMemo(()=>frontage(snow),[snow]);
+  const lights=useMemo(()=>({value:0}),[]);
+  useLayoutEffect(()=>{lights.value=period.lamps;},[lights,period.lamps]);
+  const groundFinish=useMemo(()=>shader=>sidewalkFinish(shader,lights),[lights]);
+  const litWindows=useMemo(()=>fronts.windows.map((pane,i)=>{
+    const copy=pane.slice();
+    copy[6]=i%4?'#cb9866':'#936437';
+    return copy;
+  }),[fronts]);
+  useEffect(()=>()=>fronts.masonry.dispose(),[fronts]);
+  const willows=useMemo(()=>grove(season.name,lakeWillows.map(s=>{
+    const [x,z]=treeFoot(s,1),{nx,nz}=street(s);
+    return {x,z,nx,nz};
+  })),[season.name]);
+  const near=useRef(),clock=useMemo(()=>({value:0}),[]);
+  const wind=useMemo(()=>windShader(clock),[clock]);
+  const spray=useMemo(()=>willowSpray(snow),[snow]);
+  useEffect(()=>()=>{stones.pavement.dispose();spray.dispose();},[stones,spray]);
+  useFrame(({camera},dt)=>{
+    clock.value+=Math.min(dt,.09);
+    const {x,y,z}=camera.position;
+    const distance=Math.hypot(Math.max(0,Math.abs(x-522)-34),y,z-296)/camera.zoom;
+    near.current.visible=distance<185;
+    spray.setDrawRange(0,spray.attributes.position.count*(distance<38?1:distance<81?3/7:1/7));
+  },-1);
+  return <group name="孤山路南岸">
+    <mesh geometry={stones.pavement}><meshStandardMaterial vertexColors side={2} onBeforeCompile={groundFinish}/></mesh>
+    <Batch geometry={shapes.box} items={stones.blocks} mist={groundFinish}/>
+    <Batch geometry={shapes.limbs} items={stones.posts} mist={groundFinish}/>
+    <Batch geometry={shapes.box} items={stones.lights} lampColor={period.lampColor}/>
+    <mesh geometry={fronts.masonry}><meshStandardMaterial vertexColors side={2} onBeforeCompile={streetFinish}/></mesh>
+    <Batch geometry={shapes.box} items={fronts.blocks} mist={streetFinish}/>
+    <Batch geometry={shapes.limbs} items={fronts.columns} mist={streetFinish}/>
+    <Batch geometry={shapes.carving} items={fronts.carvings} mist={streetFinish}/>
+    <Batch geometry={shapes.box} items={period.lamps?litWindows:fronts.windows} lampColor={period.lamps?period.windowColor:undefined}/>
+    {fronts.plaques.map(board=><Plaque key={board.title} {...board} period={period}/>)}
+    <group ref={near}>
+      <Batch geometry={shapes.limbs} items={willows.limbs} mist={snow?frostedBark:barkShader}/>
+      {!!willows.crowns.length&&<Batch geometry={shapes.lance} items={willows.crowns} mist={wind}/>}
+      <Batch geometry={spray} items={willows.leaves} mist={wind} vertexColors/>
+    </group>
+  </group>;
+}
+
+function Lakefront({season,period,shapes}){
+  const snow=season.name==='冬';
+  const pagoda=useMemo(()=>jixianModel(snow),[snow]);
+  const arch=useMemo(()=>guanghuaModel(snow),[snow]);
+  const trees=useMemo(()=>archWillows(season),[season]);
+  return <>
+    <LakesideBuilding site={jixian} name="集贤亭" model={pagoda} {...{period,shapes}}>
+      <Plaque title="集賢亭" period={period} position={[0,1.993,1.25]} size={[.934,.334]}/>
+      {['眾說林亭美湖城綺陌容嘯傲','天成雲水鄉景勝新妝亦經綸'].map((title,i)=>
+        <Plaque key={title} vertical title={title} period={period} position={[i?-.645:.645,1.18,1.223]} size={[.12,1.285]}/>)}
+    </LakesideBuilding>
+    <LakesideBuilding site={guanghua} name="光华复旦" model={arch} {...{period,shapes}}>
+      <TreeBatches groups={trees} shapes={shapes}/>
+      {[-1,1].map(s=><Plaque key={s} title="光华复旦" blue period={period} position={[0,2.51,s*.137]}
+        yaw={s<0?Math.PI:0} size={[1.281,.522]}/>)}
+    </LakesideBuilding>
+    <GushanAvenue {...{season,period,shapes}}/>
+  </>;
+}
+
 function AutumnMoon({season,period,shapes}){
   const snow=season.name==='冬';
   const model=useMemo(()=>buildCourt(snow),[snow]);
@@ -415,6 +514,7 @@ function AutumnMoon({season,period,shapes}){
   useEffect(()=>()=>{board.dispose();stele.dispose();gate.dispose();},[board,stele,gate]);
   useEffect(()=>()=>model.roofs.dispose(),[model]);
   return <group name="平湖秋月" position={[moonCourt.x,0,moonCourt.z]} rotation-y={moonCourt.yaw}>
+    <Plaque title="月波亭" period={period} position={[-6.203,2.153,-2.37]} yaw={-Math.PI/2} size={[1.026,.332]}/>
     <Batch geometry={shapes.box} items={model.boxes} mist={finish}/>
     <Batch geometry={shapes.limbs} items={model.round} mist={finish}/>
     <Batch geometry={shapes.box} items={model.windows} mist={glazing}/>
@@ -512,7 +612,7 @@ function WillowShore({season,period,shapes,birdsong}){
 
 export function Causeway({season,period,birdsong,bell}){
   const shapes=useMemo(()=>{
-    return {stone:stonework(),
+    return {stone:stonework(),carving:new IcosahedronGeometry(1,1),
       limbs:new CylinderGeometry(.92,1,1,10),
       veil:foliageGeometry('veil'),lance:foliageGeometry('lance'),
       blossom:foliageGeometry('blossom'),broad:foliageGeometry('broad'),maple:cluster('maple'),
@@ -531,6 +631,7 @@ export function Causeway({season,period,birdsong,bell}){
       <SpringDawn season={season} shapes={shapes}/>
       <Quyuan {...{season,period,shapes}}/>
       <AutumnMoon {...{season,period,shapes}}/>
+      <Lakefront {...{season,period,shapes}}/>
       <WillowShore {...{season,period,shapes,birdsong}}/>
       <Jingci {...{season,period,bell,shapes,Batch}}/>
       <Landmarks period={period} snow={season.name==='冬'}/>

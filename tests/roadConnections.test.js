@@ -5,7 +5,7 @@ import {bridgePoint} from '../data.js';
 import {baiHeight,bridgeScale} from '../BaiCauseway.js';
 import {spans,suHeight} from '../bridges.js';
 import {causewayGeometry} from '../Approaches.js';
-import roads,{gushanEnd} from '../scenicRoads.js';
+import roads,{gushanEnd,gushanRoad} from '../scenicRoads.js';
 import {pavementHeight,profiles,roadSections} from '../roadGeometry.js';
 
 test('adjoining mapped ways share both kerb positions and bridge elevations',()=>{
@@ -54,6 +54,7 @@ test('banks meet each abutment and keep their profile under snow',()=>{
   }
   for(const u of [-81,-67])touches(bridgePoint(u,0),baiHeight);
   touches(bridgePoint(...gushanEnd),pavementHeight('lane'));
+  assert.deepEqual(gushanRoad.at(-1),bridgePoint(...gushanEnd));
 });
 
 test('the walks down to Gushan Road and Beishan Street have no gaps or steps',()=>{

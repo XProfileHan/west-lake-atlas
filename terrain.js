@@ -1,8 +1,9 @@
 import {overview as roads} from './scenicRoads.js';
+import {traceLakefront,streetDistance} from './GushanRoad.js';
 import { spans, suSections } from './bridges.js';
 import { bridgeCenter,bridgeYaw } from './Yudai.js';
 import shoreRim from './shoreline.json';
-import { suBridges,moonCourt,duanqiao,fishSite,peonyHill,jingci,templeLocal } from './data.js';
+import { suBridges,moonCourt,duanqiao,guanghua,fishSite,peonyHill,jingci,templeLocal } from './data.js';
 import { dikeGeometry, lakeGeometry } from './map-geometry.js';
 
 export const width = 1100;
@@ -124,6 +125,7 @@ export function lakeMask() {
   ctx.rotate(-bridgeYaw);
   ctx.fillRect(-2.52,-1.65,5.04,3.3);
   ctx.restore();
+  traceLakefront(ctx);
   // Reopen the rectangular pool enclosed by the raised gallery and bridges.
   ctx.save();
   ctx.translate(moonCourt.x,moonCourt.z);
@@ -145,6 +147,13 @@ export function lakeMask() {
   ctx.lineTo(21,6.4);
   ctx.quadraticCurveTo(14,3.8,12.6,2.3);
   ctx.fill();
+  ctx.restore();
+  // Keep the willow roots just inland of the ceremonial gate.
+  ctx.save();
+  ctx.translate(guanghua.x,guanghua.z);
+  ctx.rotate(-guanghua.yaw);
+  ctx.fillStyle='black';
+  ctx.fillRect(-5.4,-.42,10.8,1.79);
   ctx.restore();
   // Pack coverage and signed shore distance together. The two scans run
   // once, so all camera angles and seasons share the same depth field.
@@ -300,6 +309,10 @@ export function ground(x,y) {
   const col=Math.min(width-1,Math.max(0,Math.floor(x)));
   const row=Math.min(height-1,Math.max(0,Math.floor(y)));
   const base=Math.max(0,relief(x,y)-3)*shelf[(row*width+col)*4]/255*Math.max(0,Math.min(1,d/3));
+  if(x>480&&x<570&&y>259&&y<315){
+    const t=Math.min(1,Math.max(0,(streetDistance(x,y)-7.7)/4));
+    return base*t*t*(3-2*t);
+  }
   // Level the two temple courts, easing back into Nanping Hill beyond
   // the enclosing walls. Keep paths, planting and camera on the same DEM.
   if(x>584&&x<628&&y>618&&y<658){

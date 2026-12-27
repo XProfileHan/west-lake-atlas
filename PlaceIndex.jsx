@@ -40,7 +40,7 @@ function PlaceSection({section,compact,active,scenery,choose,expanded,toggle,cle
         return <React.Fragment key={key}>
           <button type="button" className="place-row" aria-pressed={selected} aria-label={name}
             aria-describedby={description||undefined} onClick={()=>choose(key)}>
-            {(scene||(!compact&&id==='bridge'))&&<span className="place-number" aria-hidden="true">{String(i+1).padStart(2,'0')}</span>}
+            {(id==='scenery'||(!compact&&id==='bridge'))&&<span className="place-number" aria-hidden="true">{String(i+1).padStart(2,'0')}</span>}
             <span>{name}</span>
             {!compact&&hint&&<small id={'hint-'+key}>{hint}</small>}
             {!compact&&<ChevronRight size={15} aria-hidden="true"/>}

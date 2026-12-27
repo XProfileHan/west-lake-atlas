@@ -115,7 +115,7 @@ export function buildCourt(snow){
     // Bent side galleries meet the east stele pavilion and the west open hall.
     terrace(s*5.16,-.705,2.96,5.17);
     terrace(s*5.16,-4.313,2.96,2.044);
-    stoneRail(s*6.564,-5.277,s*6.564,1.78);
+    stoneRail(s*6.564,s<0?-3.28:-5.277,s*6.564,1.78);
     stoneRail(s*3.758,-5.277,s*3.758,-2.015);
     stoneRail(s*6.56,1.80,s*5.38,1.80);
     // Limewashed garden wall, pierced windows and grey coping behind the court.
@@ -260,16 +260,63 @@ export function buildCourt(snow){
   roof(0,2.688,0,3.656,2.104,2.57,1.076,.255,.239);
   roof(0,3.783,0,3.48,1.953,2.04,0,.904,.346);
 
-  // Yuebo pavilion on the west, with open bays and lattice-backed seats.
+  // A shore landing links the west gallery to Gushan Road, passing behind
+  // the roots. The timber bench faces out across the water.
+  terrace(-9.965,-4.982,6.65,3.09,true);
+  for(let j=0;j<4;j++){
+    const top=floor-(j+1)*rise;
+    // Leave the full lane and a landing between the last tread and kerb.
+    box(-8.11,top/2-.04,-6.636-.225*j,2.25,top+.08,.231,stone[j]);
+  }
+  box(-10.34,floor+.006,-4.85,1.59,.026,1.22,'#524935');
+  for(const s of [-1,1]){
+    box(-10.34,floor+.063,-4.85+s*.64,1.765,.137,.094,stone[0]);
+    box(-10.34+s*.832,floor+.063,-4.85,.096,.137,1.24,stone[3]);
+  }
+  const slats=['#75412a','#835137','#925e3f','#78462e'];
+  for(let j=0;j<6;j++){
+    box(-8.32,floor+.263,-4.278+.072*j,1.99,.043,.065,snow?cap:slats[j%4]);
+    box(-8.32,floor+.352+.068*j,-4.295-.014*j,1.99,.061,.042,slats[(j+2)%4]);
+  }
+  const iron='#373a33';
+  for(const x of [-9.149,-7.491]){
+    box(x,floor+.22,-4.098,.071,.064,.491,iron);
+    for(const s of [-1,1]){
+      beam([x,floor,-4.09+s*.205],[x,floor+.224,-4.096+s*.118],.064,.057,iron);
+      box(x,floor+.018,-4.09+s*.205,.101,.038,.107,iron);
+    }
+    beam([x,floor+.209,-4.31],[x,floor+.723,-4.424],.047,.056,iron);
+    beam([x,floor+.287,-3.945],[x,floor+.453,-4.012],.039,.044,iron);
+    box(x,floor+.461,-4.16,.072,.047,.341,iron);
+  }
+  // Yuebo Pavilion. Repeated fretwork under the eaves and around the
+  // seated bays leaves a full opening to the west terrace.
   for(const x of [-6.057,-4.265]){
     for(const z of [-4.324,-3.023,-1.722,-.421])post(x,z,floor,1.763,.065);
     box(x,2.297,-2.373,.115,.15,4.46,wood);
-    if(x< -5){
-      box(x,1.02,-2.37,.287,.083,3.8,wood);
-      for(let i=0;i<20;i++)box(x,1.22,-4.188+i*.19,.047,.39,.031,lacquer);
-      box(x,1.412,-2.37,.083,.053,3.8,wood);
+    for(let bay=0;bay<3;bay++){
+      const z=-3.6735+bay*1.301;
+      for(const y of [2.068,2.195])box(x,y,z,.055,.039,1.3,wood);
+      for(let i=-4;i<=4;i++){
+        box(x,2.137,z+i*.137,.036,.148,.024,lacquer);
+        box(x,2.146,z+i*.137+.037,.033,.024,.081,wood);
+      }
+      if(x> -5||bay===0)continue;
+      box(x,.934,z,.276,.071,1.303,wood);
+      for(const y of [.728,.876,1.02,1.178,1.279])box(x,y,z,.058,.048,1.3,lacquer);
+      for(const y of [.8,1.096])for(let i=-3;i<=3;i++){
+        box(x,y,z+i*.161,.036,.172,.03,wood);
+        box(x,y,z+i*.161+.049,.041,.027,.104,wood);
+      }
     }
   }
+  for(const z of [-4.324,-.421]){
+    box(-5.16,2.3,z,2.19,.129,.147,wood);
+    box(-5.16,2.104,z,1.82,.046,.051,lacquer);
+    for(let i=-6;i<=6;i++)box(-5.16+i*.132,2.177,z,.024,.139,.034,wood);
+    for(const s of [-1,1])beam([-5.16+s*.89,1.846,z],[-5.16+s*.617,2.152,z],.059,.068,wood);
+  }
+  box(-6.16,2.153,-2.37,.079,.349,1.046,dark);
   roof(-5.16,2.398,-2.37,2.578,1.366,1.445,0,.683,.255,Math.PI/2);
   for(const x of [4.355,5.965])for(const z of [-4.61,-3.0])post(x,z,floor,1.972,.06);
   for(const s of [-1,1]){
@@ -294,7 +341,7 @@ export function courtTrees(season){
   for(const [x,z,index] of [[-5.29,-5.838,0],[5.793,-5.89,0]]){
     plantShoreTree(trees,season,x,z,0,1,index,floor-.02);
   }
-  maple(trees,season.name,-5.81,1.32,1.05,771);
+  maple(trees,season.name,-5.81,1.32,.68,771);
   maple(trees,season.name,-2.01,-4.962,.68,738);
   maple(trees,season.name,2.31,-4.97,.77,919);
   return trees;
@@ -355,6 +402,10 @@ export function courtFinish(lights,glazing=false){
         vec2 s=courtP.xz+vec2(.71,.23)*courtP.y;
         float grit=fract(52.982*fract(dot(floor(s*132.),vec2(.06711,.00584))));
         diffuseColor.rgb*=mix(.28,1.,smoothstep(.02,.57,courtP.y))*(.854+.243*grit);
+        if(courtP.x< -6.65){
+          float shade=sin(s.x*4.7+cos(s.y*7.2))+cos(s.y*5.2+sin(s.x*21.5))+sin(27.*s.y)*.55;
+          diffuseColor.rgb*=.56+.36*smoothstep(-.56,1.26,shade);
+        }
       `).replace('#include <opaque_fragment>',`
         vec3 a=abs(courtP);
         vec3 lamp=vec3(min(abs(a.x-1.08),abs(a.x-2.69)),a.y-2.283,a.z-1.68);

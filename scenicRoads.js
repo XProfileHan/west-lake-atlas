@@ -1,7 +1,7 @@
 // Display boundary in scene coordinates, traced along the scenic side of
 // the urban fringe. This is a cartographic filter, not a cadastral boundary.
 import source from './roads.json' with {type:'json'};
-import {bridgePoint} from './data.js';
+import {bridgePoint,moonCourt,sitePoint} from './data.js';
 
 // The enlarged bridge and courtyard footprints extend past the mapped paths.
 // Keep the cross streets connected while fitting the last few metres to them.
@@ -16,10 +16,23 @@ const approach=new Map([
 ]);
 const network=source.map(road=>{
   const [kind,name,bridge,line]=road;
-  if(key(line.at(-1))==='567.11,266.59'){
-    const approach=name==='孤山路' ? [[-131.3,3.78],[-128.5,gushanEnd[1]],gushanEnd]
-      : [[-120.75,1],[-121.06,2.68]];
-    return [kind,name,bridge,[...line.slice(0,-1),...approach.map(p=>bridgePoint(...p))]];
+  if(name==='孤山路'&&key(line[0])==='478.71,277.17'){
+    // Keep both ends of this single way: the bend by Xiling Bridge and
+    // the shared Bai Causeway landing, passing behind the west terrace.
+    return [kind,name,bridge,[line[0],[479.03,292.34],[479.16,294.15],[479.77,295.95],
+      [481.26,297.42],[483.88,298.94],[486.78,300.14],[489.12,300.55],[501.18,300.55],...line.slice(5,-2),
+      sitePoint(moonCourt,-14.94,-7.33),sitePoint(moonCourt,-10.62,-8.26),
+      bridgePoint(-128.5,gushanEnd[1]),bridgePoint(...gushanEnd)]];
+  }
+  if(name==='孤山后山路'&&key(line.at(-1))==='567.11,266.59'){
+    return [kind,name,bridge,[...line.slice(0,-1),bridgePoint(-120.75,1),bridgePoint(-121.06,2.68)]];
+  }
+  // Short entrances on the north side stop at the old kerb in the source.
+  if(kind==='lane'&&key(line[0])==='537.66,290.99'){
+    return [kind,name,bridge,[...line,[538.41,295.57,1]]];
+  }
+  if(kind==='trail'&&key(line.at(-1))==='508.62,298.02'){
+    return [kind,name,bridge,[...line,[508.36,300.66,1]]];
   }
   // The court paving replaces the part of the footpath under the bridge.
   if(kind==='trail'&&key(line[0])==='598.65,160.87'){
@@ -79,6 +92,8 @@ const connectors=new Set();
 for(const road of network){
   const [kind,name,,line]=road;
   const [x,z]=line[0];
+  // The pavilion's flagstone approach occupies this mapped walk.
+  if(kind==='walk'&&key(line[0])==='761.36,292.8'&&key(line.at(-1))==='760.17,289.91')continue;
   if(kind==='trail'&&road[2]&&['499.09,600.12','490.75,611.78','503.49,602.8'].includes(key(line[0]))){
     fishBridges.push(line);
     continue;
@@ -126,4 +141,5 @@ for(const road of network){
 }
 
 export const isOverview=road=>major(road)||connectors.has(road);
+export const gushanRoad=scenic.find(([,name,,line])=>name==='孤山路'&&key(line[0])==='478.71,277.17')[3];
 export default scenic;

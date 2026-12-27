@@ -37,11 +37,13 @@ npm run dev
 | 堤岸 | 4 | 白堤、苏堤、杨公堤、赵公堤 |
 | 三岛 | 3 | 小瀛洲、湖心亭、阮公墩 |
 | 六桥 | 6 | 沿苏堤由南向北，依次是映波桥、锁澜桥、望山桥、压堤桥、东浦桥、跨虹桥 |
-| 地标 | 5 | 断桥、孤山、雷峰塔、保俶塔、牡丹亭 |
+| 地标 | 9 | 断桥、孤山、光华复旦、最美转角、月波亭、集贤亭、雷峰塔、保俶塔、牡丹亭 |
 
 ![全湖地图和展开的景点索引，西湖十景按序号分两列排列](docs/images/place-index.png)
 
-「全部」的列表收录 **28 处地点**。为减少遮挡，全湖地图默认只显示部分标记。选择带有近景的地点会自动移动镜头，其他地点会在列表里展开介绍。右下角的「回到全湖」可以随时返回总览。
+「全部」的列表收录 **32 处地点**。为减少遮挡，全湖地图默认只显示部分标记。选择带有近景的地点会自动移动镜头，其他地点会在列表里展开介绍。右下角的「回到全湖」可以随时返回总览。
+
+在「地标」里选择「集贤亭」会切到夏季，沿青石小堤看荷花。选择「孤山」会来到孤山路南岸，沿树荫望向楼外楼和西泠印社。也可以从「光华复旦」的牌坊下看湖，在「最美转角」看悬铃木夹道，或在「月波亭」旁找树下的长椅。
 
 <a name="ten-views"></a>
 
@@ -129,7 +131,9 @@ npm run build -- --base=/west-lake-atlas/
 | 四季、时段与山雾 | [landscape.jsx](landscape.jsx) · [timeOfDay.js](timeOfDay.js) · [Atmosphere.jsx](Atmosphere.jsx) |
 | 高程、岸线与水面反射 | [terrain.js](terrain.js) · [Mountains.jsx](Mountains.jsx) · [water.js](water.js) |
 | 景区路网与堤桥 | [scenicRoads.js](scenicRoads.js) · [Roads.jsx](Roads.jsx) · [BaiCauseway.js](BaiCauseway.js) · [bridges.js](bridges.js) |
+| 孤山路南岸、行道树和临街建筑 | [GushanRoad.js](GushanRoad.js) · [GushanFrontage.js](GushanFrontage.js) · [ShoreTrees.js](ShoreTrees.js) · [WillowGrove.js](WillowGrove.js) |
 | 山林、岸边树木与灌木 | [Woodland.jsx](Woodland.jsx) · [Groves.js](Groves.js) · [SuTrees.js](SuTrees.js) |
+| 集贤亭、光华复旦牌坊、最美转角和月波亭 | [ShoreBuildings.js](ShoreBuildings.js) · [ShoreTrees.js](ShoreTrees.js) · [AutumnMoon.js](AutumnMoon.js) · [ShoreViews.js](ShoreViews.js) |
 | 双塔、湖中三岛与游船 | [Landmarks.jsx](Landmarks.jsx) · [Cruises.jsx](Cruises.jsx) |
 
 <details>
@@ -163,6 +167,8 @@ npm run build -- --base=/west-lake-atlas/
 <details>
 <summary>建模参考、场景取舍与音效来源</summary>
 
+- **孤山路南岸** 行道树和观湖空间参考[孤山路秋景实拍](https://tidenews.com.cn/tmh_news.html?id=67402430a4ef7d000197c946)。沿街以[西泠印社月洞门](https://www.thepaper.cn/newsDetail_forward_18947471)、[楼外楼](https://commons.wikimedia.org/wiki/File:Louwailou_Restaurant_in_Gushan_Road_02_2018-01.jpg)、[中山公园入口](https://maliyana.com/2015/2068.html)和[浙博孤山馆](https://www.sohu.com/a/905590562_179874)等为参照，重点表现面向湖岸的外观。建筑尺度和间距根据场景估绘，未还原完整院落和室内。
+- **湖滨与孤山** [集贤亭](https://hznews.hangzhou.com.cn/wghz/content/2022-11/01/content_8388755.htm)和[光华复旦牌坊](https://www.sohu.com/a/389868582_733224)参考实景照片建模。[孤山路西泠桥一带](https://hznews.hangzhou.com.cn/wghz/content/2025-10/18/content_9105257.htm)保留临湖弯道和悬铃木。[月波亭](https://z.hangzhou.com.cn/011xhsy/content/2011-06/21/content_3773065.htm)位于平湖秋月西侧，亭旁的树形、长椅位置和铺地尺寸为估绘。
 - **柳浪闻莺** 柳岸和御碑亭参考[杭州网的西湖申遗资料](https://z.hangzhou.com.cn/011xhsy/content/2011-06/21/content_3773102.htm)布置。为方便近景观察，黄莺的比例有所放大。[柳林鸟鸣](public/willow-orioles.mp3)由 OpenAI Sound 生成，经音量调整和淡入淡出处理后循环播放。
 - **花港观鱼** 园内布局参考[杭州西湖博物馆的花港观鱼介绍](https://z.hangzhou.com.cn/2020/rwwhql/content/content_7733553.htm)和[杭州网的西湖十景资料](https://z.hangzhou.com.cn/2021/syjy/content/content_8149418.html)。小池岸线按园内桥位和园路估绘，鱼体比例与花朵大小为近景展示做了放大。
 - **雷峰夕照** 取景参考[杭州网西湖申遗资料中的长桥视角](https://z.hangzhou.com.cn/011xhsy/content/2011-06/21/content_3773123.htm)。为让塔和落日同框，太阳的方位、高度和大小按画面设定，不随真实日期变化。

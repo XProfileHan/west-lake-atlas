@@ -2,6 +2,18 @@ export const groups = { scenery: '西湖十景', causeway: '西湖堤岸', islan
 
 // Local +Z faces the outer lake from Gushan's southeast shore.
 export const moonCourt={x:571.35,z:271.64,yaw:.833};
+// Local +Z points towards the landward entrance, except at the moon court.
+export const jixian={x:759.43,z:288.10,yaw:.39};
+export const guanghua={x:523.77,z:300.95,yaw:Math.PI+.23};
+// The park entrance fans out from the narrow trail to Gushan Road.
+export function parkEdge(v){
+  const t=Math.min(1,Math.max(0,(v-2.78)/2.26));
+  return 2.31-.99*t*t*(3-2*t);
+}
+export function sitePoint({x,z,yaw},u,v){
+  const c=Math.cos(yaw),s=Math.sin(yaw);
+  return [x+u*c+v*s,z-u*s+v*c];
+}
 // A side of 8.68 atlas units corresponds to about 62 m. West, east, south.
 export const stonePagodas=[[548.12,503.44],[556.8,503.44],[552.46,510.96]];
 export const pagodaBearings=[-.55,.05,.10];
@@ -38,7 +50,11 @@ export const suBridges = [
 
 export const places = [
   ['broken','断桥','landmark',duanqiao.x,duanqiao.z,'断桥位于白堤东端，一侧是北里湖，一侧是外西湖。沿白堤向西可到孤山。'],
-  ['gushan','孤山','landmark',524,273,'孤山在外西湖与北里湖之间，东接白堤，西接西泠桥。'],
+  ['gushan','孤山','landmark',524,273,'孤山东接白堤，西连西泠桥。沿南麓的孤山路向西，左手是外西湖，右手依次是楼外楼和西泠印社的月洞门。'],
+  ['guanghua','光华复旦','landmark',guanghua.x,guanghua.z,'孤山中山公园正对面的湖岸上，四柱三间的牌坊立在柳树之间。站在孤山路上，透过蓝底金字的匾额下方可以望见外西湖。'],
+  ['bend','最美转角','landmark',480.1,296.4,'孤山路临近西泠桥的转弯处，悬铃木的枝干在路面上方交叠，走到弯道尽头，湖面和远山便出现在眼前。'],
+  ['yuebo','月波亭','landmark',...sitePoint(moonCourt,-5.16,-2.37),'平湖秋月御书楼西侧，月波亭架在西曲桥头。沿水边走到亭旁，树下有一张朝向湖面的长椅。'],
+  ['jixian','集贤亭','landmark',jixian.x,jixian.z,'湖滨一公园岸边，一道低矮的青石小堤通向水中的六角重檐亭。夏日，亭旁的荷叶间开着粉白相间的荷花。'],
   ['baidi','白堤','causeway',580,251,'白堤连接断桥和孤山，北侧是北里湖，南侧是外西湖。'],
   ['sudi','苏堤','causeway',478,433,'苏堤纵贯西湖西部，堤上自南向北依次为映波、锁澜、望山、压堤、东浦、跨虹六桥。'],
   ['yang','杨公堤','causeway',406,457,'杨公堤在苏堤以西，串起曲院风荷、茅家埠和浴鹄湾一带。'],

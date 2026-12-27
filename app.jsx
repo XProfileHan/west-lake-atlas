@@ -19,6 +19,7 @@ import { periods, leifengDusk, peakLight, jingciDusk, poolsNight } from './timeO
 import { Sunrise, Sun, Sunset, Moon, CircleHelp, Layers3, Minus, Mountain, Plus, ScanLine, Volume2, VolumeX } from 'lucide-react';
 import { places } from './data.js';
 import { PlaceIndex } from './PlaceIndex.jsx';
+import {shoreViews} from './ShoreViews.js';
 import { ground, height, loadElevation, paint, width } from './terrain.js';
 
 const timeIcons = {dawn:Sunrise,day:Sun,dusk:Sunset,night:Moon};
@@ -27,6 +28,7 @@ const verticalScale = .34;
 
 // Only override the parts of the environment associated with the view.
 const scenery = {
+  ...shoreViews,
   spring:{season:'春',time:'dawn',fit:.92},
   lotus:{season:'夏',fit:.65},
   moon:{season:'秋',time:'night',fit:.89},
@@ -43,7 +45,8 @@ function scenicView(id,landmarks){
   const {fit=1.15,offset,lighting,panorama}=scenery[id];
   const [,,,x,z]=places.find(place=>place[0]===id);
   let focus;
-  if(id==='spring'){
+  if(panorama?.view)focus=panorama.view(window.innerWidth/window.innerHeight);
+  else if(id==='spring'){
     // Look through the open path from the east, towards the inscription.
     const c=Math.cos(springSite.yaw),s=Math.sin(springSite.yaw);
     focus=[x,3.21,z,9.4*s-3.28*c,1.14,9.4*c+3.28*s,1.01];
@@ -54,8 +57,6 @@ function scenicView(id,landmarks){
   else if(id==='fish') focus=fishView(window.innerWidth/window.innerHeight);
   else if(id==='sunset') focus=sunsetView(window.innerWidth/window.innerHeight);
   else if(id==='peaks') focus=peaksView(window.innerWidth/window.innerHeight);
-  else if(id==='bell') focus=bellView(window.innerWidth/window.innerHeight);
-  else if(id==='moons') focus=poolsView(window.innerWidth/window.innerHeight);
   else focus=[x,ground(x,z)*verticalScale+1.5,z,...offset];
   return {focus,portraitFit:fit,scenic:true,lighting,panorama};
 }

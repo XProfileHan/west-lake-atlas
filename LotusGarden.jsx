@@ -4,7 +4,7 @@ import {BufferGeometry,Color,CylinderGeometry,DoubleSide,Float32BufferAttribute,
 import {randomStream} from './Groves.js';
 import {lakePoint} from './Yudai.js';
 import {lotusWalks} from './scenicRoads.js';
-import {bridgePoint,duanqiao} from './data.js';
+import {bridgePoint,duanqiao,jixian,sitePoint} from './data.js';
 
 const tau=Math.PI*2;
 
@@ -158,6 +158,23 @@ function bridgeBeds(){
   return sites;
 }
 
+// Frame the low approach on both sides, leaving the reflection of the
+// pavilion in open water. Test the actual shore mask before rooting stems.
+function jixianBeds(mask){
+  const rng=randomStream(5127),result=[];
+  const field=mask.getContext('2d').getImageData(1480,550,70,52);
+  for(let i=-12;i<9;i+=.49)for(let j=-7;j<9;j+=.49){
+    const u=i+rng()*.45,v=j+rng()*.45;
+    const d=Math.min(((u+6.1)/5.2)**2+((v-2.1)/5.6)**2,((u-5.4)/4.25)**2+((v-.7)/4)**2);
+    if(d>1+.12*Math.sin(u*1.8+v*.51)||rng()<.06+.15*d||Math.hypot(u,v)<2.15||Math.abs(u)<1.25)continue;
+    const [x,z]=sitePoint(jixian,u,v);
+    const col=Math.floor(x*2)-1480,row=Math.floor(z*2)-550;
+    if(col<0||row<0||col>=field.width||row>=field.height||field.data[(row*field.width+col)*4+1]<130)continue;
+    result.push({x,z,seed:Math.floor(rng()*1e8)});
+  }
+  return result;
+}
+
 function plants(sites,season,byBridge=false){
   const groups={stem:[],leaf:[],pad:[],open:[],half:[],bud:[],pod:[]};
   const spring=season==='春',fall=season==='秋',winter=season==='冬';
@@ -289,9 +306,12 @@ function Stands({items,geometry,coarse,finish,kind}){
 export function LotusGarden({mask,season}){
   const root=useRef();
   const north=useRef();
+  const east=useRef();
   const time=useMemo(()=>({value:0}),[]);
   const sites=useMemo(()=>beds(mask),[mask]);
   const broken=useMemo(bridgeBeds,[]);
+  const jixianSites=useMemo(()=>jixianBeds(mask),[mask]);
+  const lakeside=useMemo(()=>plants(jixianSites,season.name,true),[jixianSites,season]);
   const groups=useMemo(()=>plants(sites,season.name),[sites,season]);
   const reeds=useMemo(()=>plants(broken,season.name,true),[broken,season]);
   const finish=useMemo(()=>pondShader(time),[time]);
@@ -308,11 +328,13 @@ export function LotusGarden({mask,season}){
     const p=camera.position;
     root.current.visible=Math.hypot(p.x-430,p.y,p.z-311)<120*camera.zoom+32;
     north.current.visible=Math.hypot(p.x-duanqiao.x,p.y,p.z-duanqiao.z)<91*camera.zoom+23;
+    east.current.visible=Math.hypot(p.x-jixian.x,p.y,p.z-jixian.z)<95*camera.zoom+20;
   },-1);
   const stands=({key,kind,items})=>
     <Stands key={key} kind={kind} geometry={geometry[kind]} coarse={geometry[kind+'Far']} items={items} finish={finish}/>;
   return <>
     <group ref={root} name="岳湖荷塘">{groups.map(stands)}</group>
     <group ref={north} name="北里湖断桥荷区">{reeds.map(stands)}</group>
+    <group ref={east} name="集贤亭荷塘">{lakeside.map(stands)}</group>
   </>;
 }

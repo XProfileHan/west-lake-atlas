@@ -1,4 +1,4 @@
-import {BufferGeometry,Float32BufferAttribute,Vector3} from 'three';
+import {BufferGeometry,CatmullRomCurve3,Float32BufferAttribute,Vector3} from 'three';
 import {randomStream} from './Groves.js';
 import {bank,perch} from './WillowShore.js';
 
@@ -47,7 +47,7 @@ export function willowSpray(winter){
   return g;
 }
 
-export function grove(season){
+export function grove(season,avenue){
   const rng=randomStream(608),foliage=randomStream(990),tips=randomStream(513);
   const limbs=[],leaves=[],crowns=[];
   const palette=season==='春'?spring:season==='夏'?summer:fall;
@@ -62,7 +62,7 @@ export function grove(season){
   function spray(tip,maxDrop,span=1){
     const tint=winter?'#886e4b':palette[Math.floor(foliage()*palette.length)];
     const scale=span*(.69+.5*foliage());
-    const nearPath=Math.abs(tip.z-bank(tip.x))<1.42;
+    const nearPath=!avenue&&Math.abs(tip.z-bank(tip.x))<1.42;
     const length=Math.max(.31,nearPath?Math.min(maxDrop,tip.y-2.39):maxDrop)*(.73+.27*foliage());
     const turn=6.28*foliage();
     if(tip.x>2.86&&tip.x<8.87&&tip.z< -1.47)return;
@@ -74,13 +74,19 @@ export function grove(season){
     const scale=.89+.66*tips();
     crowns.push([...p,scale,.53+.39*tips(),scale,palette[Math.floor(tips()*palette.length)],0,6.28*tips()]);
   }
-  function tree(x,z,h,lean){
+  function tree(x,z,h,lean,nx=0,nz=1){
     const bark=['#47372b','#4c4438','#574536','#574e3d'][Math.floor(rng()*4)];
     const base=new Vector3(x,.035,z),r=h*pick(.033,.052),a=pick(0,6.28);
     const knee=point(base,a,.16,h*.246);
-    const crown=point(knee,a+.63,.217,h*.316);crown.z+=lean;
+    const crown=point(knee,a+.63,.217,h*.316);
+    crown.x+=lean*nx;crown.z+=lean*nz;
     const elbow=knee.clone().lerp(crown,.5);elbow.x+=pick(-.17,.16);
-    limb(base,knee,r,bark);limb(knee,elbow,r*.86,bark);limb(elbow,crown,r*.72,bark);
+    if(avenue){
+      const trunk=new CatmullRomCurve3([base,knee,elbow,crown]).getPoints(12);
+      for(let i=1;i<trunk.length;i++)limb(trunk[i-1],trunk[i],r*(1.04-.032*i),bark);
+    }else{
+      limb(base,knee,r,bark);limb(knee,elbow,r*.86,bark);limb(elbow,crown,r*.72,bark);
+    }
     for(let j=0;j<6;j++){
       const dir=a+j*2.4;
       limb(point(base,dir,r*1.87,.042),base.clone().lerp(knee,.27),r*.32,bark);
@@ -102,7 +108,9 @@ export function grove(season){
         tuft(peak);
         // The public walk has a higher clearance than the boughs over water.
         const road=bank(outer.x);
-        const clear=Math.abs(outer.z-road)<.99?2.45:outer.z>road+1.53?.14:.83;
+        const distance=(outer.x-x)*nx+(outer.z-z)*nz;
+        const clear=avenue?(distance<-.26?1.82:distance>.45?.23:1.07):
+          Math.abs(outer.z-road)<.99?2.45:outer.z>road+1.53?.14:.83;
         let drop=outer.y-clear;
         if(x<3&&outer.x> -4&&outer.z> -.9&&outer.z<2.88)drop=outer.y-2.74;
         if(outer.x> -.5&&outer.x<4&&outer.z>1.4&&outer.z<2.68)drop=outer.y-2.78;
@@ -110,6 +118,10 @@ export function grove(season){
         if(k%2===0)spray(peak,.53+h*.178,h*.31);
       }
     }
+  }
+  if(avenue){
+    for(const {x,z,nx,nz} of avenue)tree(x,z,pick(2.96,3.89),pick(.25,.61),nx,nz);
+    return {limbs,leaves,crowns};
   }
   for(const [u,side,h,l] of [
     [-8.47,1,4.32,.36],[-5.76,-1,4.12,-.48],[-4.48,1,4.71,.69],
